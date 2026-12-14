@@ -1,0 +1,20 @@
+# Real keys. Copy js/config.example.js to js/config.js and fill it in.
+js/config.js
+.env
+.env.*
+*.pem
+*.key
+
+# Local tool and system files
+.DS_Store
+.vercel/
+.claude/settings.local.json
+graphify-out/
+node_modules/
+
+# Large files: archives, video, database dumps
+*.zip
+*.dmg
+*.mov
+*.mp4
+*.dump
