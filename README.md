@@ -89,7 +89,7 @@ docs/MANUAL_SETUP.md                      setup guide for people
 ## Credits
 
 This product uses the TMDB API but is not endorsed or certified by TMDB. Movie and show data and images
-come from [The Movie Database (TMDB)](https://www.themoviedb.org/) that you set up by yourself with your own personal non-commertial API key.
+come from [The Movie Database (TMDB)](https://www.themoviedb.org/) that you set up by yourself with your own personal non-commercial API key.
 
 ## License
 
