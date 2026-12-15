@@ -80,7 +80,7 @@ them before the first run. After that, categories and statuses can be renamed in
 Ask how they want to use it, explaining:
 
 - **Local (this computer only):** the app runs on this computer and the list is saved in this
-  browser. Only a TMDB key is needed. It won't sync to a phone. Clearing the browser's site data
+  browser. No account and no sign-in. Only a TMDB key is needed. It won't sync to a phone. Clearing the browser's site data
   erases the list, so they should use **Settings → Export backup** now and then. Uploaded photos
   are stored in the browser too, which only has a few megabytes; TMDB posters don't use that
   space.
@@ -131,10 +131,16 @@ Confirm it's ignored: `git check-ignore js/config.local.js` should print the pat
    and open **http://localhost:8080**. Opening `index.html` by double-clicking doesn't work.
 2. Check that it loads, shows a "Local mode" banner, and that **+ Add** finds a movie by name.
    If you translated the app, look through every page.
-3. **Explain one important detail:** the list belongs to the exact address. `localhost:8080`,
+3. **Sign-in and accounts are off in local mode.** With `supabaseUrl` and `supabaseKey` empty in
+   `js/config.local.js`, the app has no sign-in screen, no Account section in Settings and no
+   sign-out, and it doesn't load the Supabase code at all. Check that the app opens straight to
+   the list and that Settings has no Account section. Tell the person there's no login to remember.
+   **Don't delete or edit the sign-in code**: it only runs when Supabase keys are set. Keeping it
+   lets them switch to online later just by adding keys, and lets `git pull` update cleanly.
+4. **Explain one important detail:** the list belongs to the exact address. `localhost:8080`,
    `127.0.0.1:8080` and `localhost:8081` are three different, empty lists. Always use the same
    address.
-4. **Keep it always available.** Offer to start the server automatically at login. Ask first.
+5. **Keep it always available.** Offer to start the server automatically at login. Ask first.
    Use the absolute path of the app folder and of Python (`which python3` / `where python`).
 
    **macOS**: create `~/Library/LaunchAgents/com.watchlist.server.plist`:
@@ -181,7 +187,7 @@ Confirm it's ignored: `git check-ignore js/config.local.js` should print the pat
 
    If the port is taken, pick another one and use it everywhere. Check the address opens after
    setting this up.
-5. Suggest installing it as an app: in Chrome or Edge, the install icon in the address bar.
+6. Suggest installing it as an app: in Chrome or Edge, the install icon in the address bar.
 
 Go to Step 5.
 
@@ -204,7 +210,7 @@ If Supabase tools are available to you (a Supabase MCP server, or the `supabase`
    else can create an account in their app.
 5. **Project Settings → API Keys**: ask them to paste the **Project URL**
    (`https://xxxx.supabase.co`) and the **publishable** key. Put them in `js/config.local.js`.
-6. Start the app locally (Step 4A, point 1) and have them sign in at http://localhost:8080 to
+6. Start the app locally (Step 4A, step 1) and have them sign in at http://localhost:8080 to
    check the connection.
 
 ### Vercel (the web address)

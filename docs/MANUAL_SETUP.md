@@ -36,8 +36,8 @@ python3 -m http.server 8080
 
 Open http://localhost:8080. Don't open `index.html` by double-clicking: the scripts won't load.
 
-Without Supabase values the app is in **local mode**: the list is saved only in this browser, at this
-exact address. Use **Settings → Export backup** now and then. Add `?preview` to the address to try local
+Without Supabase values the app is in **local mode**: no sign-in or account, and the list is saved only
+in this browser, at this exact address. To go online later, add the Supabase values; nothing else changes. Use **Settings → Export backup** now and then. Add `?preview` to the address to try local
 mode even when Supabase is set up.
 
 ## 4. Online with Supabase (optional)

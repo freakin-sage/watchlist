@@ -52,7 +52,7 @@ cd watchlist
 python3 -m http.server 8080
 ```
 
-Then open http://localhost:8080. Without any keys it runs in local mode (saved in this browser). Add your
+Then open http://localhost:8080. Without any keys it runs in local mode: no sign-in, saved in this browser. Add your
 keys in `js/config.local.js` to turn on TMDB and syncing.
 
 ## What you need
@@ -63,6 +63,7 @@ keys in `js/config.local.js` to turn on TMDB and syncing.
 | Supabase account (free) | Not needed | Stores your list, with your own login |
 | Vercel account (free) | Not needed | Hosts the site (any static host works) |
 | Python 3 | Runs the local server | Only for testing locally |
+| Sign-in | None | Your own email and password |
 
 ## Privacy
 
