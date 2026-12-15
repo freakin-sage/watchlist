@@ -23,7 +23,7 @@ const findDuplicate = (title, exceptId = null) => {
 };
 const fmtRating = (r) => (r == null ? '-' : Number.isInteger(Number(r)) ? String(Number(r)) : Number(r).toFixed(1));
 const initial = (s) => (String(s || '?').trim().match(/[\p{L}\p{N}]/u) || ['?'])[0];
-const fmtDate = (iso) => new Date(iso).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' });
+const fmtDate = (iso) => new Date(iso).toLocaleDateString(CONFIG.language || 'en-US', { year: 'numeric', month: 'short', day: 'numeric' });
 const linkify = (escaped) => escaped.replace(/https?:\/\/[^\s<]+/g, (u) => `<a href="${u}" target="_blank" rel="noopener noreferrer">${u}</a>`);
 const plural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
 const nextPos = (list) => list.reduce((m, x) => Math.max(m, x.position ?? 0), -1) + 1;
@@ -559,7 +559,7 @@ function renderMain() {
   if (!t) { S.tab = 'home'; t = tabsList()[0]; }
   app.dataset.filters = S.filtersOpen ? 'open' : 'closed';
   inner.innerHTML = `
-    ${S.backend.mode === 'local' ? `<div class="preview-banner">Preview mode: your list is saved only in this browser. Add your Supabase keys to <code>js/config.js</code> to sync with your phone.</div>` : ''}
+    ${S.backend.mode === 'local' ? `<div class="preview-banner">Local mode: your list is saved only in this browser. Use Settings → Export backup now and then.</div>` : ''}
     <header class="main-head">
       <h1>${esc(t.label)}</h1><span class="head-count"></span>
       ${S.tab === 'home' ? `<label class="search">${icon('search', { size: 18 })}<input class="inp" type="search" placeholder="Search by name" value="${esc(S.search)}" enterkeyhint="search" autocomplete="off" aria-label="Search by name"></label>` : ''}
@@ -1941,7 +1941,7 @@ async function renderRecs() {
     <div class="recs-grid"></div>
     <div class="recs-more"></div>`;
   if (!hasTmdb()) {
-    $('.recs-sub', inner).textContent = 'Recommendations come from TMDB. Add a TMDB key in js/config.js to turn them on.';
+    $('.recs-sub', inner).textContent = 'Recommendations come from TMDB. Add a TMDB key in js/config.local.js to turn them on.';
     return;
   }
   const run = (recRun = { shown: new Set(), pool: new Map(), next: 0, loading: false, done: false, hidden: new Set(hiddenRecs().map((h) => h.key)) });
@@ -2330,7 +2330,7 @@ function renderStats() {
   const tmdbNote = d.missing && hasTmdb() ? `<p class="hint stats-loading">Getting genres and cast from TMDB for ${plural(d.missing, 'title')}…</p>` : '';
 
   inner.innerHTML = `
-    ${S.backend.mode === 'local' ? `<div class="preview-banner">Preview mode: your list is saved only in this browser.</div>` : ''}
+    ${S.backend.mode === 'local' ? `<div class="preview-banner">Local mode: your list is saved only in this browser.</div>` : ''}
     <header class="main-head stats-head">
       <div><h1>Statistics</h1><p class="stats-sub">Your watchlist in numbers.</p></div>
     </header>
@@ -2400,7 +2400,7 @@ function renderSettings() {
           <div class="avatar">${esc(initial(name || email || 'W'))}</div>
           <div class="profile-info">
             <input class="inp s-name" placeholder="Display name" maxlength="40" value="${esc(name)}" aria-label="Display name">
-            <div class="muted sm">${S.backend.mode === 'local' ? 'Preview mode · saved only in this browser' : esc(email)}</div>
+            <div class="muted sm">${S.backend.mode === 'local' ? 'Local mode · saved only in this browser' : esc(email)}</div>
           </div>
         </div>
         <div class="btn-row">
@@ -2497,7 +2497,7 @@ function renderSettings() {
       if (await confirmDialog({ title: 'Sign out of this device?', message: "You'll need your password to sign back in here.", confirmLabel: 'Sign out', danger: false })) S.backend.signOut('local');
     };
     $('.s-signout-all', inner).onclick = async () => {
-      if (await confirmDialog({ title: 'Sign out everywhere?', message: 'This signs you out on your Mac, iPhone and any other device.', confirmLabel: 'Sign out everywhere', danger: false })) S.backend.signOut('global');
+      if (await confirmDialog({ title: 'Sign out everywhere?', message: 'This signs you out on all your devices.', confirmLabel: 'Sign out everywhere', danger: false })) S.backend.signOut('global');
     };
     $('.s-pw', inner).onclick = () => openPasswordModal();
   }

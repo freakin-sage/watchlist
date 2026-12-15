@@ -1,5 +1,5 @@
-# Vercel uses this file instead of .gitignore, so js/config.js (which the app
-# needs to run) is still uploaded when deploying from this Mac.
+# Vercel uses this file instead of .gitignore, so js/config.local.js (your keys,
+# which the app needs) is still uploaded when you deploy from your computer.
 .git
 .claude
 .DS_Store
@@ -10,4 +10,9 @@
 graphify-out
 node_modules
 supabase
-SETUP.md
+setup
+docs
+README.md
+LICENSE
+AGENTS.md
+CLAUDE.md

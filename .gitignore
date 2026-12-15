@@ -1,5 +1,5 @@
-# Real keys. Copy js/config.example.js to js/config.js and fill it in.
-js/config.js
+# Your own keys. Put them in js/config.local.js (see js/config.js).
+js/config.local.js
 .env
 .env.*
 *.pem
@@ -8,7 +8,7 @@ js/config.js
 # Local tool and system files
 .DS_Store
 .vercel/
-.claude/settings.local.json
+.claude/
 graphify-out/
 node_modules/
 

@@ -18,7 +18,7 @@ function tmdbFetch(path, params, signal) {
 
 // Search movies and TV shows by name. Returns up to 8 results.
 export async function searchTmdb(query, signal) {
-  const res = await tmdbFetch('/search/multi', { query, include_adult: 'false', language: 'en-US', page: '1' }, signal);
+  const res = await tmdbFetch('/search/multi', { query, include_adult: 'false', language: CONFIG.language || 'en-US', page: '1' }, signal);
   if (!res.ok) throw new Error(`TMDB search failed (${res.status})`);
   const data = await res.json();
   return (data.results || [])
@@ -82,7 +82,7 @@ function fetchDetails(ref) {
   const k = `${ref.type}/${ref.id}`;
   if (!inflight.has(k)) {
     const extra = ref.type === 'tv' ? 'aggregate_credits' : 'credits';
-    const job = tmdbFetch(`/${ref.type}/${ref.id}`, { language: 'en-US', append_to_response: extra })
+    const job = tmdbFetch(`/${ref.type}/${ref.id}`, { language: CONFIG.language || 'en-US', append_to_response: extra })
       .then(async (res) => {
         if (!res.ok && res.status !== 404) throw new Error(`TMDB request failed (${res.status})`);
         const d = res.ok ? await res.json() : {};
@@ -121,7 +121,7 @@ const getCache = new Map();
 export function tmdbGet(path, params = {}) {
   const k = `${path}?${new URLSearchParams(params)}`;
   if (!getCache.has(k)) {
-    const job = tmdbFetch(path, { language: 'en-US', ...params }).then((res) => {
+    const job = tmdbFetch(path, { language: CONFIG.language || 'en-US', ...params }).then((res) => {
       if (!res.ok) throw new Error(`TMDB request failed (${res.status})`);
       return res.json();
     });

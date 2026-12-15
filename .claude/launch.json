@@ -1,6 +1,0 @@
-{
-  "version": "0.0.1",
-  "configurations": [
-    { "name": "watchlist", "runtimeExecutable": "python3", "runtimeArgs": ["-m", "http.server", "5174"], "port": 5174 }
-  ]
-}
