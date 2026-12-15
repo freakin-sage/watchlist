@@ -1,6 +1,6 @@
 # Watchlist
 
-A personal watchlist for movies, series and anime. Track what you watch, rate it, take notes, browse
+A personal watchlist for movies, series, anime, etc. Track what you watch, rate it, take notes, browse
 your collection by status and category, see statistics, and get recommendations based on your taste.
 
 It's a small static web app: plain HTML, CSS and JavaScript, no build step, no server code. Run it on
