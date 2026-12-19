@@ -1,0 +1,123 @@
+# Watchlist: specification
+
+Describes the app as it is built (version 2.0). Update it when behaviour changes.
+
+## 1. Purpose
+
+A personal watchlist for movies, series and anime: keep track of what you watch, rate it, take notes
+and find what to watch next. One list per account; no sharing or social features.
+
+## 2. Constraints
+
+- Static site: HTML, CSS and JavaScript modules. No build step, no server code of its own.
+- Free to run: a browser and, optionally, free Supabase, TMDB and static hosting accounts.
+- Works on phone and computer screens and can be installed from the browser.
+- Keys never go into Git.
+
+## 3. Modes and configuration
+
+`js/config.js` holds empty defaults. `js/config.local.js` (ignored by Git) overrides them.
+
+| Setting | Effect |
+|---|---|
+| `supabaseUrl`, `supabaseKey` | Both set: **online mode**. Otherwise: **local mode** |
+| `tmdbApiKey` | v3 key or v4 read token. Without it, TMDB features are off |
+| `language` | Language of TMDB data and of dates (default `en-US`). Does not translate the interface |
+
+- **Online mode:** email and password sign-in; data in Supabase, shared between devices.
+- **Local mode:** no sign-in; data in this browser's `localStorage`, tied to the exact address.
+- Adding `?preview` to the address forces local mode.
+
+## 4. Data
+
+| Entity | Fields |
+|---|---|
+| Item | title (1–300 characters), description, poster (`image_url`) or own photo (`image_path`), category, status, rating, note, favorite, TMDB id and type, created and updated times |
+| Category | name (1–40), position |
+| Status | name (1–40), icon, color, optional built-in key, position |
+| Settings | display name, accent color, sidebar tabs, hidden recommendations |
+
+- Rating is 0.5–10 in half steps, or empty.
+- On first run the app creates the categories Movie, Serial and Anime, and the statuses Unwatched,
+  Not fully watched, Watching and Watched.
+- Deleting a category leaves its items without one. Deleting a status moves its items to another
+  status you choose. At least one status must remain.
+
+## 5. Features
+
+### 5.1 Collection
+
+- Sidebar tabs: **My Collection** (everything, always first), plus tabs for statuses, categories and
+  Favorites. You choose which and in what order.
+- Search by name in My Collection.
+- Filters, kept separately for each tab: category, status, rating range, words in the description,
+  words in the note, director or creator, actors. Director and actor fields suggest names as you type.
+- Sorting: date added (default), alphabet, rating high to low, rating low to high.
+
+### 5.2 Adding and editing
+
+- Typing a name searches TMDB (movies and series). Picking a result fills in the title, poster and
+  synopsis and remembers which TMDB title it is.
+- Items can also be added by hand, with your own photo.
+- A status is required. A title that is already in the list can't be saved again.
+- An item with the Unwatched status has no rating, note or favorite mark: saving it as Unwatched
+  clears them.
+- Deleting asks for confirmation.
+
+### 5.3 Card
+
+Poster (tap to enlarge), title linking to TMDB, category and status, rating, description (your own
+text, otherwise the TMDB synopsis), note, director or creator and up to 18 cast members, date added.
+
+### 5.4 Statistics
+
+Counts and charts from your list: statuses, ratings, categories, titles added in the last 12 months,
+and, using TMDB data, genres, directors, actors and time watched.
+
+### 5.5 Recommendations
+
+- Needs a TMDB key. Loads more as you scroll.
+- Draws on titles similar to the ones you rated highly or marked as favorites, people you rate
+  highly, your strongest genres and what's trending.
+- Filters: type (movies, series, anime), genre and release years.
+- **Add to watchlist** asks for a category and saves as Unwatched. **Watched** opens the filled-in
+  add form. **Don't show again** hides a title; Settings lists hidden titles so you can restore them.
+- Anime means Japanese animation. Categories are matched to types by their names.
+
+### 5.6 Settings
+
+Display name, accent color, tabs, categories, statuses, hidden recommendations and **Export backup**
+(a JSON file). Online mode also has password change and sign-out (this device or all devices).
+
+## 6. Architecture
+
+| File | Role |
+|---|---|
+| `index.html`, `css/styles.css` | Page shell and styles |
+| `js/app.js` | Interface and app logic |
+| `js/db.js` | Two storage backends with the same methods: Supabase and local |
+| `js/tmdb.js` | TMDB requests and caching |
+| `js/icons.js` | Icons |
+| `sw.js`, `manifest.webmanifest` | Offline cache and installing |
+| `supabase/` | `schema.sql` and upgrade scripts for older databases |
+
+- TMDB synopsis, cast and genres are cached in the browser after the first request.
+- The service worker is network-first and caches only the app's own files.
+- Online, the list reloads when you return to the app.
+
+## 7. Security and privacy
+
+- Row level security on every table: each account reads and changes only its own rows.
+- Own photos are in a private storage bucket and shown through links that expire after a week.
+- Only the Supabase publishable (anon) key is used, never the service role key.
+- Sign-ups should be turned off in Supabase. This is a setup step; the code doesn't enforce it.
+- Any key the app uses is visible to whoever can open the deployed site.
+
+## 8. Known limits
+
+- The interface is English; other languages require translating the source.
+- A backup can't be imported in the app.
+- A backup doesn't contain your own photos.
+- Local mode doesn't sync, and clearing the browser's site data erases the list.
+- Offline, TMDB and Supabase features don't work.
+- No automated tests.
