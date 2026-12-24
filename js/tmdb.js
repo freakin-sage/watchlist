@@ -10,10 +10,14 @@ function tmdbFetch(path, params, signal) {
   const isToken = key.length > 40;
   const query = new URLSearchParams(params);
   if (!isToken) query.set('api_key', key);
-  return fetch(`${API}${path}?${query}`, {
+  const send = () => fetch(`${API}${path}?${query}`, {
     signal,
     headers: isToken ? { Authorization: `Bearer ${key}` } : {},
   });
+  // Too many requests at once: wait as long as TMDB asks (at least a second), then try again once.
+  return send().then((res) => (res.status === 429
+    ? new Promise((done) => setTimeout(done, 1000 * Math.min(10, Number(res.headers.get('retry-after')) || 1))).then(send)
+    : res));
 }
 
 // Search movies and TV shows by name. Returns up to 8 results.
@@ -55,8 +59,10 @@ export function tmdbRef(item) {
 // this device afterwards, so a card opens with them instantly next time.
 const OVERVIEW_KEY = 'wl-overview-v1';
 const PEOPLE_KEY = 'wl-people-v1';
-// Genres and running time (minutes; for a series, all episodes) — used by the Statistics page.
-const META_KEY = 'wl-meta-v1';
+// Genres, running time (minutes; for a series, all episodes), keywords, language and year:
+// used by Statistics and Recommendations.
+const META_KEY = 'wl-meta-v2';
+try { localStorage.removeItem('wl-meta-v1'); } catch { /* fine */ }
 const stores = {};
 const store = (key) => {
   if (!stores[key]) {
@@ -76,13 +82,15 @@ export const cachedMeta = (ref) => store(META_KEY)[`${ref.type}/${ref.id}`];
 
 const person = (p, role, lead = false) => ({ id: p.id, name: p.name, photo: p.profile_path || null, role: role || '', lead });
 const MAX_CAST = 18;
+// TMDB calls the list "keywords" for movies and "results" for series.
+const keywordsOf = (d) => d.keywords?.keywords || d.keywords?.results || [];
 
 const inflight = new Map();
 function fetchDetails(ref) {
   const k = `${ref.type}/${ref.id}`;
   if (!inflight.has(k)) {
     const extra = ref.type === 'tv' ? 'aggregate_credits' : 'credits';
-    const job = tmdbFetch(`/${ref.type}/${ref.id}`, { language: CONFIG.language || 'en-US', append_to_response: extra })
+    const job = tmdbFetch(`/${ref.type}/${ref.id}`, { language: CONFIG.language || 'en-US', append_to_response: `${extra},keywords` })
       .then(async (res) => {
         if (!res.ok && res.status !== 404) throw new Error(`TMDB request failed (${res.status})`);
         const d = res.ok ? await res.json() : {};
@@ -98,6 +106,10 @@ function fetchDetails(ref) {
         const episodeMinutes = d.episode_run_time?.[0] || d.last_episode_to_air?.runtime || 0;
         const meta = {
           genres: (d.genres || []).map((g) => g.name),
+          genreIds: (d.genres || []).map((g) => g.id),
+          keywords: keywordsOf(d).map((k) => [k.id, k.name]),
+          lang: d.original_language || '',
+          year: Number((d.release_date || d.first_air_date || '').slice(0, 4)) || null,
           minutes: ref.type === 'tv' ? episodeMinutes * (d.number_of_episodes || 0) : d.runtime || 0,
         };
         remember(OVERVIEW_KEY, ref, overview);
@@ -129,6 +141,33 @@ export function tmdbGet(path, params = {}) {
     getCache.set(k, job);
   }
   return getCache.get(k);
+}
+
+// What a recommendation candidate is about and who made it, as ids. The latest ones are kept
+// on this device, so the page opens faster next time.
+const FEATURES_KEY = 'wl-rec-features-v1';
+const MAX_FEATURES = 800;
+let featuresTimer = null;
+export async function fetchFeatures(ref) {
+  const k = `${ref.type}/${ref.id}`;
+  const known = store(FEATURES_KEY);
+  if (known[k]) return known[k];
+  const res = await tmdbFetch(`/${k}`, { append_to_response: 'keywords,credits' });
+  if (!res.ok) throw new Error(`TMDB request failed (${res.status})`);
+  const d = await res.json();
+  const lead = ref.type === 'tv' ? d.created_by || [] : (d.credits?.crew || []).filter((c) => c.job === 'Director');
+  known[k] = {
+    topics: keywordsOf(d).map((x) => x.id),
+    directors: [...new Set(lead.map((x) => x.id))],
+    actors: (d.credits?.cast || []).slice(0, 5).map((x) => x.id),
+    collection: d.belongs_to_collection?.id ?? null,
+  };
+  clearTimeout(featuresTimer);
+  featuresTimer = setTimeout(() => {
+    Object.keys(known).slice(0, -MAX_FEATURES).forEach((old) => delete known[old]);
+    try { localStorage.setItem(FEATURES_KEY, JSON.stringify(known)); } catch { /* storage full */ }
+  }, 800);
+  return known[k];
 }
 
 // Genre id → name for movies and series (TMDB uses different ids for each).

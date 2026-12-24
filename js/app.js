@@ -1,7 +1,8 @@
 import { CONFIG } from './config.js';
 import { createBackend } from './db.js';
 import { icon, STATUS_ICONS, LOGO } from './icons.js';
-import { hasTmdb, searchTmdb, posterUrl, tmdbPageUrl, tmdbRef, stripTmdbLinks, cachedOverview, fetchOverview, cachedPeople, fetchPeople, personUrl, cachedMeta, fetchAllDetails, tmdbGet, genreLists } from './tmdb.js';
+import { hasTmdb, searchTmdb, posterUrl, tmdbPageUrl, tmdbRef, stripTmdbLinks, cachedOverview, fetchOverview, cachedPeople, fetchPeople, personUrl, cachedMeta, fetchAllDetails, fetchFeatures, genreLists } from './tmdb.js';
+import { buildProfile, canonGenres, genreAffinity, matchedTraits, pickBatch, recKind, roundOf, ROUNDS, scoreOf } from './recommend.js';
 
 /* =========================================================
    Helpers
@@ -546,12 +547,14 @@ function setTab(id) {
 function renderMain() {
   const inner = $('.main-inner');
   const app = $('.app');
-  if (tipEl) tipEl.hidden = true;
+  // Leaving Recommendations stops whatever it was still loading.
+  recRun?.io?.disconnect();
+  recRun = null;
   if (isPage()) {
     app.dataset.filters = 'closed';
     $('.filters').innerHTML = '';
     if (S.tab === 'stats') { renderStats(); ensureAllPeople(); }
-    else if (S.tab === 'recs') { renderRecs(); ensureAllPeople(); }
+    else if (S.tab === 'recs') renderRecs();
     else renderSettings();
     return;
   }
@@ -700,17 +703,17 @@ const matchesPeople = (item, terms, lead) => {
 
 // The Director and Actors filters need the people of every title, not only the ones you've
 // opened. The first time either is used, they're fetched from TMDB in the background
-// (4 at a time) and kept on this device; the grid fills in as they arrive.
+// (8 at a time) and kept on this device; the grid fills in as they arrive.
 let peopleJob = null;
 function ensureAllPeople() {
-  if (peopleJob || !hasTmdb()) return;
+  if (peopleJob || !hasTmdb()) return peopleJob;
   const seen = new Set();
   const todo = S.items.map(tmdbRef).filter((r) => {
     if (!r || (cachedPeople(r) !== undefined && cachedMeta(r) !== undefined)) return false;
     const k = `${r.type}/${r.id}`;
     return !seen.has(k) && seen.add(k);
   });
-  if (!todo.length) return;
+  if (!todo.length) return null;
   let next = 0, timer = null;
   S.peopleLeft = todo.length;
   const refresh = () => {
@@ -728,7 +731,8 @@ function ensureAllPeople() {
     }
   };
   paintPeopleHint();
-  peopleJob = Promise.all(Array.from({ length: 4 }, worker)).finally(() => { peopleJob = null; S.peopleLeft = 0; refresh(); });
+  peopleJob = Promise.all(Array.from({ length: 8 }, worker)).finally(() => { peopleJob = null; S.peopleLeft = 0; refresh(); });
+  return peopleJob;
 }
 function paintPeopleHint() {
   $$('.people-hint').forEach((h) => {
@@ -1745,6 +1749,9 @@ function openForm(item = null, preset = null) {
         tmdb_id: d.tmdb_id,
         tmdb_type: d.tmdb_type,
       };
+      // The watch date is set when a title becomes Watched; later edits leave it alone.
+      if (noRating) row.watched_at = null;
+      else if (statusById(d.status_id)?.key === 'watched' && item?.status_id !== d.status_id) row.watched_at = new Date().toISOString();
       const saved = isEdit ? await S.backend.update('items', item.id, row) : (await S.backend.insert('items', [row]))[0];
       if (isEdit && item.image_path && item.image_path !== saved.image_path) S.backend.removeImage(item.image_path).catch(() => {});
       if (saved.image_path && d.imageBlob) S.imgUrls.set(saved.image_path, d.preview);
@@ -1764,8 +1771,6 @@ function openForm(item = null, preset = null) {
 /* =========================================================
    Recommendations
    ========================================================= */
-// What kind of title a TMDB result is: anime = Japanese animation (film or series).
-const recKind = (r) => (r.genre_ids?.includes(16) && r.original_language === 'ja' ? 'anime' : r.media_type === 'movie' ? 'movie' : 'series');
 const REC_KINDS = [['movie', 'Movies'], ['series', 'Series'], ['anime', 'Anime']];
 const KIND_LABEL = { movie: 'Movie', series: 'Series', anime: 'Anime' };
 // Your categories matched to those kinds by name (Movie/Film, Serial/Series/Show, Anime).
@@ -1787,121 +1792,36 @@ const yearLabel = (f) => {
   if (to >= YEAR_MAX) return `${from} to now`;
   return from === to ? String(from) : `${from} – ${to}`;
 };
-// How much a title in your list says about your taste: rating first (10 → +1, 5 → 0,
-// 1 → −0.8), favorites add more, unrated titles count a little.
-function tasteWeight(i) {
-  const key = statusById(i.status_id)?.key;
-  let w = i.rating != null ? (i.rating - 5) / 5 : key === 'watched' ? 0.35 : 0.2;
-  if (i.favorite) w += 0.5;
-  return w;
-}
-
+// Your list as the recommendation engine reads it (js/recommend.js). Notes are left out.
 function tasteProfile(genres) {
-  const genreAff = new Map(), kindAff = { movie: 0, series: 0, anime: 0 }, peopleAff = new Map(), inList = new Set();
-  const seeds = [];
-  for (const i of S.items) {
-    const w = tasteWeight(i);
-    const kind = catKind(catById(i.category_id)?.name || '') || (i.tmdb_type === 'movie' ? 'movie' : i.tmdb_type === 'tv' ? 'series' : null);
-    if (kind) kindAff[kind] += Math.max(w, 0.15);
+  const watched = statusByKey('watched')?.id;
+  const p = buildProfile(S.items.map((i) => {
     const ref = tmdbRef(i);
-    if (!ref) continue;
-    inList.add(`${ref.type}/${ref.id}`);
-    cachedMeta(ref)?.genres.forEach((g) => genreAff.set(g, (genreAff.get(g) || 0) + w));
-    if (w > 0) {
-      (cachedPeople(ref) || []).filter((p, k) => isLead(p) || k < 4).forEach((p) => {
-        const e = peopleAff.get(p.id) ?? { id: p.id, name: p.name, lead: isLead(p), w: 0 };
-        e.w += w * (isLead(p) ? 1 : 0.6);
-        peopleAff.set(p.id, e);
-      });
-    }
-    if (w >= 0.2) seeds.push({ ref, title: i.title.replace(/\s+\(\d{4}\)$/, ''), w, loved: w >= 0.6 });
-  }
-  const gMax = Math.max(1e-6, ...[...genreAff.values()].map(Math.abs));
-  genreAff.forEach((v, k) => genreAff.set(k, v / gMax));
-  const kTotal = Object.values(kindAff).reduce((a, b) => a + b, 0) || 1;
-  Object.keys(kindAff).forEach((k) => (kindAff[k] /= kTotal));
-  seeds.sort((a, b) => b.w - a.w);
-  const people = [...peopleAff.values()].filter((p) => p.w > 0.5).sort((a, b) => b.w - a.w).slice(0, 3);
-  // Your strongest genres, as TMDB ids per kind, for "popular in your genres".
-  const topGenres = [...genreAff].filter(([, v]) => v > 0.2).sort((a, b) => b[1] - a[1]).slice(0, 4).map(([g]) => g);
-  return { genreAff, kindAff, inList, seeds: seeds.slice(0, 14), people, topGenres, genres };
+    return {
+      ref,
+      kind: catKind(catById(i.category_id)?.name || '') || (ref?.type === 'movie' ? 'movie' : ref ? 'series' : null),
+      rating: i.rating == null ? null : Number(i.rating),
+      favorite: i.favorite,
+      watched: Boolean(watched) && i.status_id === watched,
+      meta: ref && cachedMeta(ref),
+      people: ((ref && cachedPeople(ref)) || []).map((x) => ({ id: x.id, name: x.name, lead: isLead(x) })),
+    };
+  }), genres);
+  p.inList = new Set(S.items.map(tmdbRef).filter(Boolean).map((r) => `${r.type}/${r.id}`));
+  return p;
 }
 
-const genreIds = (genres, map, names) => [...map].filter(([, n]) => names.includes(n)).map(([id]) => id);
-
-// The list of places to pull candidates from, best first. Each one is fetched once, when
-// the page needs more titles; the genre lists go on for many pages, so scrolling never runs dry.
-function recSources(p, f) {
-  const src = [];
-  const years = yearRange(f);
-  const filtered = f.kinds.length || f.genres.length || years;
-  const discover = (type, page, extra, reason, weight) => src.push({
-    reason, weight,
-    load: () => {
-      const q = { sort_by: 'popularity.desc', 'vote_count.gte': type === 'tv' ? 80 : 150, include_adult: 'false', page: String(page), ...extra };
-      if (years) {
-        const k = type === 'movie' ? 'primary_release_date' : 'first_air_date';
-        q[`${k}.gte`] = `${years[0]}-01-01`;
-        q[`${k}.lte`] = `${years[1]}-12-31`;
-      }
-      return tmdbGet(`/discover/${type}`, q).then((d) => (d.results || []).map((r) => ({ ...r, media_type: type })));
-    },
-  });
-  const wantKinds = f.kinds.length ? f.kinds : ['movie', 'series', 'anime'];
-  // With filters on, start with titles that match them, so the page fills quickly.
-  if (filtered) {
-    for (let page = 1; page <= 2; page++) {
-      if (wantKinds.includes('movie')) discover('movie', page, f.genres.length ? { with_genres: genreIds(p.genres, p.genres.movie, f.genres).join('|') } : {}, 'Matches your filters', 0.5);
-      if (wantKinds.includes('series')) discover('tv', page, { without_genres: '16', ...(f.genres.length ? { with_genres: genreIds(p.genres, p.genres.tv, f.genres).join('|') } : {}) }, 'Matches your filters', 0.5);
-      if (wantKinds.includes('anime')) discover('tv', page, { with_genres: '16', with_original_language: 'ja' }, 'Matches your filters', 0.5);
-    }
-  }
-  const fromSeed = (s, page) => src.push({
-    reason: s.loved ? `Because you liked ${s.title}` : `Similar to ${s.title}`,
-    weight: s.w,
-    load: () => tmdbGet(`/${s.ref.type}/${s.ref.id}/recommendations`, { page: String(page) })
-      .then((d) => (d.results || []).map((r) => ({ ...r, media_type: r.media_type || s.ref.type }))),
-  });
-  p.seeds.forEach((s) => fromSeed(s, 1));
-  // Directors and actors you rate highly: a light nudge, not a main source.
-  p.people.forEach((person) => src.push({
-    reason: person.lead ? `From ${person.name}` : `With ${person.name}`,
-    weight: 0.3,
-    load: () => tmdbGet(`/person/${person.id}/combined_credits`).then((d) => (person.lead ? (d.crew || []).filter((c) => c.job === 'Director' || c.job === 'Creator') : d.cast || [])
-      .filter((r) => r.media_type === 'movie' || r.media_type === 'tv')
-      .sort((a, b) => (b.vote_count || 0) - (a.vote_count || 0)).slice(0, 20)),
-  }));
-  p.seeds.slice(0, 8).forEach((s) => fromSeed(s, 2));
-  // Popular in your favourite genres — or, with nothing to go on yet, what's trending.
-  const gm = p.topGenres.length ? genreIds(p.genres, p.genres.movie, p.topGenres) : [];
-  const gt = p.topGenres.length ? genreIds(p.genres, p.genres.tv, p.topGenres) : [];
-  for (let page = 1; page <= 15; page++) {
-    if (p.seeds.length || p.topGenres.length) {
-      if (gm.length && wantKinds.includes('movie')) discover('movie', page, { with_genres: gm.join('|') }, `Popular in ${p.topGenres.slice(0, 2).join(' and ')}`, 0.25);
-      if (gt.length && (wantKinds.includes('series') || wantKinds.includes('anime'))) discover('tv', page, { with_genres: gt.join('|') }, `Popular in ${p.topGenres.slice(0, 2).join(' and ')}`, 0.25);
-    }
-    src.push({ reason: 'Trending this week', weight: 0.15, load: () => tmdbGet('/trending/all/week', { page: String(page) }).then((d) => d.results || []) });
-  }
-  return src;
+// The page's filters as the engine takes them: genre names become ids shared by movies and series.
+function engineFilters(f, genres) {
+  const ids = [...genres.movie, ...genres.tv].filter(([, name]) => f.genres.includes(name)).map(([id]) => id);
+  return { kinds: f.kinds, genres: canonGenres(ids), years: yearRange(f) };
 }
 
-function recScore(c, p) {
-  const names = (c.genre_ids || []).map((id) => (c.media_type === 'movie' ? p.genres.movie : p.genres.tv).get(id)).filter(Boolean);
-  const genre = names.length ? names.reduce((s, n) => s + (p.genreAff.get(n) || 0), 0) / names.length : 0;
-  const quality = Math.max(-1, Math.min(1, ((c.vote_average || 0) - 6.5) / 2.5)) - ((c.vote_count || 0) < 40 ? 0.4 : 0);
-  return c.score + 0.55 * genre + 0.45 * (p.kindAff[recKind(c)] || 0) + 0.25 * quality;
-}
-
-const recPasses = (c, f, p) => {
+const recPasses = (c, f) => {
   if (f.kinds.length && !f.kinds.includes(recKind(c))) return false;
-  if (f.genres.length) {
-    const names = (c.genre_ids || []).map((id) => (c.media_type === 'movie' ? p.genres.movie : p.genres.tv).get(id));
-    if (!f.genres.some((g) => names.includes(g))) return false;
-  }
-  const years = yearRange(f);
+  if (f.genres.length && !canonGenres(c.genre_ids).some((g) => f.genres.includes(g))) return false;
   const year = Number((c.release_date || c.first_air_date || '').slice(0, 4));
-  if (years && !(year >= years[0] && year <= years[1])) return false;
-  return true;
+  return !f.years || (year >= f.years[0] && year <= f.years[1]);
 };
 
 // "Don't show again": the list lives in your synced settings (settings.hidden_recs).
@@ -1944,23 +1864,30 @@ async function renderRecs() {
     $('.recs-sub', inner).textContent = 'Recommendations come from TMDB. Add a TMDB key in js/config.local.js to turn them on.';
     return;
   }
-  const run = (recRun = { shown: new Set(), pool: new Map(), next: 0, loading: false, done: false, hidden: new Set(hiddenRecs().map((h) => h.key)) });
+  const run = (recRun = { shown: [], pool: new Map(), round: 0, loading: false, done: false, hidden: new Set(hiddenRecs().map((h) => h.key)) });
+  const more = $('.recs-more', inner);
+  more.innerHTML = '<div class="recs-loading"><div class="spinner"></div></div>';
   try {
-    const genres = await genreLists();
+    // Your taste is read from the genres, topics and people of your titles, so those have to be
+    // here first. They're kept on this device: only the first visit waits.
+    const details = ensureAllPeople();
+    if (details) $('.recs-sub', inner).textContent = `Getting to know your taste from ${plural(S.items.length, 'title')}…`;
+    const [genres] = await Promise.all([genreLists(), Promise.race([details, new Promise((done) => setTimeout(done, 20000))])]);
     if (recRun !== run) return;
     run.profile = tasteProfile(genres);
   } catch {
+    if (recRun !== run) return;
     $('.recs-sub', inner).textContent = "Couldn't reach TMDB. Check your connection and open this page again.";
+    more.innerHTML = '';
     return;
   }
   const p = run.profile;
-  $('.recs-sub', inner).textContent = p.seeds.length
-    ? 'Picked for you from what you rate highly. Scroll for more.'
+  $('.recs-sub', inner).textContent = !p.cold
+    ? 'Picked for your taste as a whole: your ratings, genres, topics and directors. Scroll for more.'
     : 'Rate a few titles and these will get more personal. For now, here is what people are watching.';
   paintRecFilters(p);
-  run.sources = recSources(p, f);
+  run.filters = engineFilters(f, p.lists);
   // Load more whenever the end of the list comes near.
-  const more = $('.recs-more', inner);
   run.io = new IntersectionObserver(([e]) => { if (e.isIntersecting) loadRecs(run); }, { root: $('.main'), rootMargin: '900px 0px' });
   run.io.observe(more);
   loadRecs(run);
@@ -1970,8 +1897,8 @@ function paintRecFilters(p) {
   const box = $('.recs-filters');
   if (!box) return;
   const f = S.recFilters;
-  const all = [...new Set([...p.genres.movie.values(), ...p.genres.tv.values()])]
-    .sort((a, b) => (p.genreAff.get(b) || 0) - (p.genreAff.get(a) || 0) || a.localeCompare(b));
+  const liking = new Map([...p.lists.tv, ...p.lists.movie].map(([id, name]) => [name, genreAffinity(p, id)]));
+  const all = [...liking.keys()].sort((a, b) => liking.get(b) - liking.get(a) || a.localeCompare(b));
   const showAll = box.dataset.all === '1';
   const visible = showAll ? all : [...new Set([...all.slice(0, 10), ...f.genres])];
   const chip = (group, v, label, on) => `<button type="button" class="pill pill-btn" data-g="${group}" data-v="${esc(v)}" aria-pressed="${on}">${esc(label)}</button>`;
@@ -2032,32 +1959,48 @@ const recTitle = (c) => {
   return year ? `${name} (${year})` : name;
 };
 
+// Runs fn over the list, a few at a time.
+async function eachLimit(list, limit, fn) {
+  let next = 0;
+  await Promise.all(Array.from({ length: Math.min(limit, list.length) }, async () => { while (next < list.length) await fn(list[next++]); }));
+}
+
+const REC_BATCH = 12;
 async function loadRecs(run) {
   if (run.loading || run.done || recRun !== run) return;
   run.loading = true;
   const more = $('.recs-more');
   more.innerHTML = '<div class="recs-loading"><div class="spinner"></div></div>';
-  const p = run.profile, f = S.recFilters;
-  const ready = () => [...run.pool.values()].filter((c) => !run.shown.has(recKey(c)) && recPasses(c, f, p));
-  // Pull from a few sources at a time until there's a good batch to show.
-  while (ready().length < 18 && run.next < run.sources.length) {
-    const batch = run.sources.slice(run.next, run.next + 4);
-    run.next += batch.length;
-    const lists = await Promise.all(batch.map((s) => s.load().catch(() => [])));
+  const p = run.profile, f = run.filters;
+  const ready = () => [...run.pool.values()].filter((c) => !run.shown.includes(c) && !run.hidden.has(recKey(c)) && !p.inList.has(recKey(c)) && recPasses(c, f));
+  // Keep plenty of candidates to choose from, so the last pages are still good matches.
+  while (ready().length < 60 && run.round < ROUNDS) {
+    await eachLimit(roundOf(p, f, run.round++), 12, async (src) => {
+      const list = await src.load().catch(() => []);
+      list.forEach((r, pos) => {
+        if (!r?.id || r.adult || !(r.media_type === 'movie' || r.media_type === 'tv') || !r.poster_path) return;
+        const k = recKey(r);
+        if (!run.pool.has(k)) {
+          if (findDuplicate(recTitle(r))) return;
+          run.pool.set(k, { ...r, votes: [] });
+        }
+        if (src.votes) run.pool.get(k).votes.push(src.votes * (1 - Math.min(pos, 25) / 40));
+      });
+    });
     if (recRun !== run) return;
-    lists.forEach((list, b) => list.forEach((r, pos) => {
-      if (!r?.id || !(r.media_type === 'movie' || r.media_type === 'tv') || !r.poster_path) return;
-      const k = recKey(r);
-      if (p.inList.has(k) || run.hidden.has(k) || findDuplicate(recTitle(r))) return;
-      const add = batch[b].weight * (1 - Math.min(pos, 25) / 30);
-      const c = run.pool.get(k) ?? { ...r, score: 0, best: 0, reason: batch[b].reason };
-      c.score += add;
-      if (add > c.best) { c.best = add; c.reason = batch[b].reason; }
-      run.pool.set(k, c);
-    }));
   }
-  const pick = ready().sort((a, b) => recScore(b, p) - recScore(a, p)).slice(0, 12);
-  pick.forEach((c) => run.shown.add(recKey(c)));
+  // A first look by genre, similar titles and TMDB score, then topics and people for the best.
+  const best = ready().map((c) => [scoreOf(c, p), c]).sort((a, b) => b[0] - a[0]).slice(0, REC_BATCH * 5).map(([, c]) => c);
+  await eachLimit(best.filter((c) => !c.features), 12, async (c) => {
+    c.features = await fetchFeatures({ type: c.media_type, id: c.id }).catch(() => null);
+  });
+  if (recRun !== run) return;
+  const pick = pickBatch(best.filter((c) => !run.hidden.has(recKey(c)) && !p.inList.has(recKey(c))), p, run.shown, REC_BATCH);
+  pick.forEach((c) => {
+    const traits = matchedTraits(c, p);
+    c.reason = traits.length ? `Fits your taste: ${traits.join(', ')}` : p.cold ? 'Popular right now' : 'Highly rated on TMDB';
+    run.shown.push(c);
+  });
   const grid = $('.recs-grid');
   pick.forEach((c, k) => {
     const card = recCard(c);
@@ -2065,7 +2008,7 @@ async function loadRecs(run) {
     animate(card, [{ opacity: 0, transform: 'translateY(10px)' }, { opacity: 1, transform: 'none' }], 360, { delay: k * 30, fill: 'backwards' });
   });
   run.loading = false;
-  if (!pick.length && run.next >= run.sources.length) {
+  if (!pick.length && run.round >= ROUNDS) {
     run.done = true;
     more.innerHTML = `<p class="recs-end">${grid.children.length ? "That's everything for now. Come back after rating a few more titles." : 'Nothing matches these filters yet. Try fewer of them.'}</p>`;
     return;
@@ -2125,7 +2068,7 @@ function recCard(c) {
   return card;
 }
 
-// "Add to watchlist": pick a category, and it's saved straight away as Unwatched.
+// "Add to watchlist": pick a category and confirm; it's saved as Unwatched.
 function quickAdd(c, card) {
   const kind = recKind(c);
   const guess = categoryFor(kind)?.id ?? null;
@@ -2135,18 +2078,24 @@ function quickAdd(c, card) {
       <p class="muted">${esc(recTitle(c))} — which category?</p>
       <div class="pills">
         ${S.categories.map((cat) => `<button type="button" class="pill pill-btn" data-id="${cat.id}" aria-pressed="${cat.id === guess}">${esc(cat.name)}</button>`).join('')}
-        <button type="button" class="pill pill-btn" data-id="" aria-pressed="false">No category</button>
+        <button type="button" class="pill pill-btn" data-id="" aria-pressed="${!guess}">No category</button>
       </div>
-      <div class="btn-row end"><button type="button" class="btn ghost no">Cancel</button></div>
+      <div class="btn-row end">
+        <button type="button" class="btn ghost no">Cancel</button>
+        <button type="button" class="btn primary yes">Confirm</button>
+      </div>
     </div>`);
   const m = openModal(panel);
   $('.no', panel).onclick = () => m.close();
-  ($('[aria-pressed="true"]', panel) || $('.pill-btn', panel)).focus();
-  $('.pills', panel).onclick = async (e) => {
+  $('.pills', panel).onclick = (e) => {
     const b = e.target.closest('.pill-btn');
-    if (!b || panel.dataset.busy) return;
-    panel.dataset.busy = '1';
-    $$('.pill-btn', panel).forEach((x) => x.setAttribute('aria-pressed', x === b));
+    if (b && !yes.disabled) $$('.pill-btn', panel).forEach((x) => x.setAttribute('aria-pressed', x === b));
+  };
+  const yes = $('.yes', panel);
+  yes.focus();
+  yes.onclick = async () => {
+    yes.disabled = true;
+    yes.classList.add('loading');
     try {
       const status = statusByKey('unwatched') ?? S.statuses[0];
       const [saved] = await S.backend.insert('items', [{
@@ -2154,7 +2103,7 @@ function quickAdd(c, card) {
         description: (c.overview || '').trim() || null,
         image_url: posterUrl(c.poster_path, 'w500'),
         image_path: null,
-        category_id: b.dataset.id || null,
+        category_id: $('.pill-btn[aria-pressed="true"]', panel).dataset.id || null,
         status_id: status?.id ?? null,
         rating: null, note: null, favorite: false,
         tmdb_id: c.id,
@@ -2166,7 +2115,8 @@ function quickAdd(c, card) {
       dropRec(card);
       toast('Added to watchlist');
     } catch (err) {
-      delete panel.dataset.busy;
+      yes.disabled = false;
+      yes.classList.remove('loading');
       toast(errMsg(err), 'error');
     }
   };
@@ -2187,28 +2137,35 @@ function pruneRecs() {
 /* =========================================================
    Statistics
    ========================================================= */
-// One shared hover label for the charts: any element with data-tip shows it.
-let tipEl = null;
+// Pointing at any chart element with data-tip shows its details in the top corner of its panel,
+// a spot that is always free, so nothing on the chart gets covered. When that corner is scrolled
+// away, they show in the page header, which stays on screen.
 function wireTips(root) {
-  tipEl ??= document.body.appendChild(el('<div class="tip" role="tooltip" hidden></div>'));
-  const place = (e) => { tipEl.style.left = `${e.clientX}px`; tipEl.style.top = `${e.clientY}px`; };
+  const readout = (t) => {
+    const own = $('.sread', t.closest('.spanel')), head = $('.stats-head', root);
+    return own.getBoundingClientRect().top >= Math.max(0, head.getBoundingClientRect().bottom) ? own : $('.sread', head);
+  };
+  const clear = () => $$('.sread.on', root).forEach((r) => r.classList.remove('on'));
   root.addEventListener('pointerover', (e) => {
     const t = e.target.closest('[data-tip]');
     if (!t) return;
-    tipEl.textContent = t.dataset.tip;
-    tipEl.hidden = false;
-    place(e);
+    clear();
+    const r = readout(t);
+    r.textContent = t.dataset.tip;
+    r.classList.add('on');
   });
-  root.addEventListener('pointermove', (e) => { if (!tipEl.hidden) place(e); });
   root.addEventListener('pointerout', (e) => {
     const t = e.target.closest('[data-tip]');
-    if (t && !t.contains(e.relatedTarget)) tipEl.hidden = true;
+    if (t && !t.contains(e.relatedTarget)) clear();
   });
 }
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const pct = (n, total) => (total ? Math.round((n / total) * 100) : 0);
 const fmtHours = (min) => (min >= 600 ? `${Math.round(min / 60)} h` : min >= 60 ? `${Math.floor(min / 60)} h ${min % 60} min` : `${min} min`);
+
+// Without the watched_at column (supabase/004_watched_at.sql not run yet), the last save stands in.
+const watchDate = (i) => ('watched_at' in i ? i.watched_at : i.updated_at);
 
 function statsData() {
   const items = S.items;
@@ -2266,7 +2223,7 @@ function statsData() {
     genres: [...genres].map(([name, n]) => ({ name, n })).sort((a, b) => b.n - a.n || a.name.localeCompare(b.name)).slice(0, 6),
     directors: top(directors, 6), actors: top(actors, 6),
     months, minutes, missing,
-    best: [...rated].sort((a, b) => b.rating - a.rating || String(b.updated_at).localeCompare(String(a.updated_at)))[0],
+    lastWatched: items.filter((i) => isWatched(i) && watchDate(i)).sort((a, b) => new Date(watchDate(b)) - new Date(watchDate(a)))[0],
     latest: [...items].sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)))[0],
   };
 }
@@ -2321,7 +2278,7 @@ function renderStats() {
   const keepScroll = $('.main')?.scrollTop ?? 0;
   const d = statsData();
   const panel = (title, sub, body, cls = '') => `
-    <section class="spanel ${cls}"><h2>${title}</h2>${sub ? `<p class="ssub">${sub}</p>` : ''}${body}</section>`;
+    <section class="spanel ${cls}"><div class="spanel-head"><h2>${title}</h2><span class="sread" aria-hidden="true"></span></div>${sub ? `<p class="ssub">${sub}</p>` : ''}${body}</section>`;
   const empty = (text) => `<p class="sempty">${text}</p>`;
   const kpi = (label, value, sub) => `<div class="kpi"><span class="kpi-label">${label}</span><span class="kpi-value">${value}</span><span class="kpi-sub">${sub}</span></div>`;
   const cm = new Date().getMonth();
@@ -2333,6 +2290,7 @@ function renderStats() {
     ${S.backend.mode === 'local' ? `<div class="preview-banner">Local mode: your list is saved only in this browser.</div>` : ''}
     <header class="main-head stats-head">
       <div><h1>Statistics</h1><p class="stats-sub">Your watchlist in numbers.</p></div>
+      <span class="sread" aria-hidden="true"></span>
     </header>
     ${tmdbNote}
     ${!d.total ? `<div class="empty"><p>Add a few titles and your statistics will show up here.</p></div>` : `
@@ -2364,7 +2322,7 @@ function renderStats() {
       </div>
       <div class="facts">
         <div class="fact"><span class="kpi-label">Time watched</span><span class="fact-value">${d.minutes ? `≈ ${fmtHours(d.minutes)}` : '–'}</span><span class="kpi-sub">Running time of everything marked Watched</span></div>
-        <div class="fact"><span class="kpi-label">Highest rated</span><span class="fact-value">${d.best ? `${esc(d.best.title)}` : '–'}</span><span class="kpi-sub">${d.best ? `${fmtRating(d.best.rating)}/10` : 'Nothing rated yet'}</span></div>
+        <div class="fact"><span class="kpi-label">Last watched</span><span class="fact-value">${d.lastWatched ? esc(d.lastWatched.title) : '–'}</span><span class="kpi-sub">${d.lastWatched ? fmtDate(watchDate(d.lastWatched)) : 'Nothing watched yet'}</span></div>
         <div class="fact"><span class="kpi-label">Latest added</span><span class="fact-value">${d.latest ? esc(d.latest.title) : '–'}</span><span class="kpi-sub">${d.latest ? fmtDate(d.latest.created_at) : ''}</span></div>
       </div>
     </div>`}`;
@@ -2372,7 +2330,6 @@ function renderStats() {
   wireTips(inner);
   // A director or actor opens My Collection filtered to their titles.
   $$('.hbar-person', inner).forEach((b) => (b.onclick = () => {
-    if (tipEl) tipEl.hidden = true;
     S.filters.home = { ...defaultFilters(), [b.dataset.lead === '1' ? 'director' : 'actors']: b.dataset.name };
     S.search = '';
     setTab('home');

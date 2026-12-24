@@ -39,6 +39,7 @@ create table if not exists public.items (
   favorite     boolean not null default false,
   tmdb_id      integer,
   tmdb_type    text,
+  watched_at   timestamptz,  -- when it was marked Watched
   created_at   timestamptz not null default now(),
   updated_at   timestamptz not null default now()
 );
@@ -56,6 +57,7 @@ create table if not exists public.settings (
 -- For databases created before tabs existed.
 alter table public.settings add column if not exists tabs jsonb;
 alter table public.settings add column if not exists hidden_recs jsonb;
+alter table public.items add column if not exists watched_at timestamptz;
 
 -- Keep items.updated_at current.
 create or replace function public.touch_updated_at()

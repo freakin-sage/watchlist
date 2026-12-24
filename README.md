@@ -14,8 +14,8 @@ computers.
 - **Add by name:** search TMDB and get the poster, year, synopsis, genres and cast filled in.
 - **Cards:** a large poster, synopsis, your note, rating, and the cast with links to TMDB.
 - **Statistics:** charts and numbers about your list.
-- **Recommendations:** an endless feed based on what you watched and liked, with filters, one-click
-  adding, and a list of titles you've hidden.
+- **Recommendations:** an endless feed that combines your ratings, favorite genres, topics and directors,
+  with filters, one-click adding, and a list of titles you've hidden.
 - **Your own setup:** custom categories, statuses, tabs and accent colour; export a backup any time.
 - **Works like an app:** install it on your phone and computer from the browser.
 
@@ -79,7 +79,8 @@ index.html, manifest.webmanifest, sw.js   app shell, install info, offline suppo
 css/styles.css                            all styles
 js/app.js                                 the interface
 js/db.js                                  Supabase and local storage
-js/tmdb.js                                TMDB search, details and recommendations
+js/tmdb.js                                TMDB search and details
+js/recommend.js                           the recommendation engine
 js/config.js                              default settings (keys go in js/config.local.js)
 supabase/                                 database schema and upgrade scripts
 setup/AI_SETUP.md                         setup guide for AI assistants

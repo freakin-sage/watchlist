@@ -29,6 +29,14 @@ async function supabaseBackend(cfg) {
     return data;
   };
   let uid = null;
+  // A database that hasn't run supabase/004_watched_at.sql has no watched_at column. PostgREST
+  // then refuses the whole row (PGRST204), so it's sent again without the watch date.
+  const write = async (rows, send) => {
+    const res = await send(rows);
+    if (res.error?.code !== 'PGRST204' || !res.error.message?.includes('watched_at')) return unwrap(res);
+    const strip = ({ watched_at, ...rest }) => rest;
+    return unwrap(await send(Array.isArray(rows) ? rows.map(strip) : strip(rows)));
+  };
 
   return {
     mode: 'supabase',
@@ -76,10 +84,10 @@ async function supabaseBackend(cfg) {
       return { categories: unwrap(c), statuses: unwrap(s), items: unwrap(i), settings: unwrap(st) };
     },
     async insert(table, rows) {
-      return unwrap(await sb.from(table).insert(rows).select());
+      return write(rows, (r) => sb.from(table).insert(r).select());
     },
     async update(table, id, patch) {
-      return unwrap(await sb.from(table).update(patch).eq('id', id).select().single());
+      return write(patch, (r) => sb.from(table).update(r).eq('id', id).select().single());
     },
     async updateWhere(table, column, value, patch) {
       unwrap(await sb.from(table).update(patch).eq(column, value));
@@ -110,7 +118,7 @@ function localBackend() {
   const DEFAULTS = {
     items: {
       description: null, image_url: null, image_path: null, category_id: null, status_id: null,
-      rating: null, note: null, favorite: false, tmdb_id: null, tmdb_type: null,
+      rating: null, note: null, favorite: false, tmdb_id: null, tmdb_type: null, watched_at: null,
     },
     categories: { position: 0 },
     statuses: { icon: 'circle', color: 'muted', key: null, position: 0 },

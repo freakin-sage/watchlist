@@ -726,6 +726,15 @@ select.inp { appearance: none; background-image: linear-gradient(45deg, transpar
 .spanel { min-width: 0; padding: 22px 24px 24px; border-radius: var(--radius); border: 1px solid var(--border); background: var(--surface); }
 .spanel.wide { grid-column: 1 / -1; }
 .spanel h2 { margin: 0; font-size: 17px; font-weight: 600; letter-spacing: -.005em; }
+/* details of what you point at, in the panel's top corner so the chart stays uncovered */
+.spanel-head { position: relative; }
+.sread {
+  position: absolute; right: 0; top: 50%; transform: translateY(-50%); max-width: 100%; pointer-events: none; padding: 4px 10px; border-radius: 8px; border: 1px solid var(--border-strong); background: var(--surface-2);
+  font-size: 12.5px; font-weight: 500; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  opacity: 0; transition: opacity var(--t-fast);
+}
+.sread.on { opacity: 1; }
+.stats-head .sread { right: var(--pad); top: auto; bottom: 14px; transform: none; }
 .ssub { margin: 4px 0 20px; font-size: 13px; color: var(--muted); }
 .sempty { margin: 0; padding: 26px 0; color: var(--dim); font-size: 13.5px; text-align: center; }
 
@@ -760,8 +769,9 @@ select.inp { appearance: none; background-image: linear-gradient(45deg, transpar
 /* horizontal bars (categories, genres, people) */
 .hbars { display: flex; flex-direction: column; gap: 6px; }
 .hbar { display: flex; align-items: center; gap: 12px; width: 100%; padding: 6px 8px; margin: 0 -8px; border: 0; border-radius: 10px; background: none; color: inherit; text-align: left; box-sizing: content-box; }
-.hbar-person { cursor: pointer; transition: background var(--t-fast); }
-.hbar-person:hover { background: var(--surface-2); }
+.hbar { transition: background var(--t-fast); }
+.hbar:hover { background: var(--surface-2); }
+.hbar-person { cursor: pointer; }
 .hbar-person:hover .hbar-name { text-decoration: underline; text-decoration-color: rgb(var(--accent-rgb) / .7); text-underline-offset: 3px; }
 .hbar-ava { flex: none; width: 34px; height: 34px; display: grid; place-items: center; overflow: hidden; border-radius: 50%; background: var(--surface-2); color: var(--dim); font-size: 12px; font-weight: 600; text-transform: uppercase; }
 .hbar-ava img { width: 100%; height: 100%; object-fit: cover; object-position: center 20%; }
@@ -774,13 +784,6 @@ select.inp { appearance: none; background-image: linear-gradient(45deg, transpar
 
 .facts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
 .fact-value { margin: 10px 0 4px; font-size: 20px; font-weight: 600; line-height: 1.25; overflow-wrap: anywhere; }
-
-/* hover label for charts */
-.tip {
-  position: fixed; z-index: 120; pointer-events: none; transform: translate(-50%, calc(-100% - 12px));
-  padding: 6px 10px; border-radius: 8px; background: #1b1b1e; border: 1px solid var(--border-strong);
-  font-size: 12.5px; font-weight: 500; white-space: nowrap; box-shadow: 0 10px 30px -10px rgb(0 0 0 / .9);
-}
 
 @media (max-width: 1100px) { .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @container (max-width: 760px) {

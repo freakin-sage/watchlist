@@ -32,12 +32,15 @@ and find what to watch next. One list per account; no sharing or social features
 
 | Entity | Fields |
 |---|---|
-| Item | title (1–300 characters), description, poster (`image_url`) or own photo (`image_path`), category, status, rating, note, favorite, TMDB id and type, created and updated times |
+| Item | title (1–300 characters), description, poster (`image_url`) or own photo (`image_path`), category, status, rating, note, favorite, TMDB id and type, watch date, created and updated times |
 | Category | name (1–40), position |
 | Status | name (1–40), icon, color, optional built-in key, position |
 | Settings | display name, accent color, sidebar tabs, hidden recommendations |
 
 - Rating is 0.5–10 in half steps, or empty.
+- The watch date is set when an item's status becomes Watched in the form, stays when it is edited, and is
+  cleared by Unwatched. Databases without that column (`supabase/004_watched_at.sql` not run) keep
+  working and use the updated time instead.
 - On first run the app creates the categories Movie, Serial and Anime, and the statuses Unwatched,
   Not fully watched, Watching and Watched.
 - Deleting a category leaves its items without one. Deleting a status moves its items to another
@@ -72,15 +75,25 @@ text, otherwise the TMDB synopsis), note, director or creator and up to 18 cast 
 ### 5.4 Statistics
 
 Counts and charts from your list: statuses, ratings, categories, titles added in the last 12 months,
-and, using TMDB data, genres, directors, actors and time watched.
+and, using TMDB data, genres, directors, actors and time watched. Also the last title watched and the
+latest added.
+Pointing at a chart shows its details in the panel's top corner, or in the page header when that corner
+is scrolled away.
 
 ### 5.5 Recommendations
 
 - Needs a TMDB key. Loads more as you scroll.
-- Draws on titles similar to the ones you rated highly or marked as favorites, people you rate
-  highly, your strongest genres and what's trending.
+- Every title in your list feeds one taste profile: genres and topics (TMDB keywords) count most, then
+  directors a little, and actors, decade and language slightly. Notes are not used.
+- Your rating decides how much a title counts, measured against your own average, and low ratings count
+  against. Favorites add to it. Unrated titles are only a hint and never outweigh your ratings.
+- Candidates come from searches by your strongest genres and topics, the directors you rate highly, and
+  titles TMDB links to the ones you rated well (several of them agreeing counts more than one).
+- Each candidate is scored against the whole profile plus its TMDB score. The page avoids showing many
+  alike in a row and keeps movies, series and anime in proportion to your taste.
+- The line under a title names the traits that fit. With nothing in the list yet, it shows what's popular.
 - Filters: type (movies, series, anime), genre and release years.
-- **Add to watchlist** asks for a category and saves as Unwatched. **Watched** opens the filled-in
+- **Add to watchlist** asks for a category and, on **Confirm**, saves as Unwatched. **Watched** opens the filled-in
   add form. **Don't show again** hides a title; Settings lists hidden titles so you can restore them.
 - Anime means Japanese animation. Categories are matched to types by their names.
 
@@ -97,11 +110,12 @@ Display name, accent color, tabs, categories, statuses, hidden recommendations a
 | `js/app.js` | Interface and app logic |
 | `js/db.js` | Two storage backends with the same methods: Supabase and local |
 | `js/tmdb.js` | TMDB requests and caching |
+| `js/recommend.js` | Recommendation engine: taste profile, candidates, scoring |
 | `js/icons.js` | Icons |
 | `sw.js`, `manifest.webmanifest` | Offline cache and installing |
 | `supabase/` | `schema.sql` and upgrade scripts for older databases |
 
-- TMDB synopsis, cast and genres are cached in the browser after the first request.
+- TMDB synopsis, cast, genres and keywords are cached in the browser after the first request.
 - The service worker is network-first and caches only the app's own files.
 - Online, the list reloads when you return to the app.
 
