@@ -392,7 +392,7 @@ select.inp { appearance: none; background-image: linear-gradient(45deg, transpar
 /* Pulls the title's letters up so they line up with the poster's top edge. */
 .detail-head { display: flex; align-items: flex-start; gap: 10px; margin-top: -5px; padding-right: 44px; }
 /* The facts (title, tags, rating) form one group; the reading text starts a little further down. */
-.detail-rating + .dsec { margin-top: 10px; }
+.detail-rating + .dsec, .watch + .dsec { margin-top: 10px; }
 .detail-head h2 { margin: 0; font-size: 24px; line-height: 1.22; font-weight: 650; letter-spacing: -.01em; overflow-wrap: anywhere; }
 .title-link { color: inherit; text-decoration: none; text-decoration-thickness: 1px; text-underline-offset: 4px; transition: color var(--t-fast) var(--ease); }
 .title-link:hover { text-decoration: underline; text-decoration-color: rgb(var(--accent-rgb) / .7); }
@@ -414,6 +414,46 @@ select.inp { appearance: none; background-image: linear-gradient(45deg, transpar
 .detail-tags { display: flex; flex-wrap: wrap; gap: 8px; }
 .detail-tags .pill { color: var(--text); }
 .detail-rating { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+/* "Watch on" button: tinted with the accent, a step below the solid Edit button. */
+.watch { position: relative; align-self: flex-start; max-width: 100%; margin-top: 2px; }
+.watch-btn {
+  display: flex; height: 42px; border-radius: 999px; overflow: hidden;
+  border: 1px solid rgb(var(--accent-rgb) / .45); background: rgb(var(--accent-rgb) / .12);
+  transition: border-color var(--t-fast), box-shadow var(--t);
+}
+.watch-btn:hover { border-color: rgb(var(--accent-rgb) / .8); box-shadow: 0 0 20px -6px rgb(var(--accent-rgb) / .7); }
+.watch-main {
+  display: flex; align-items: center; gap: 10px; min-width: 0; padding: 0 16px 0 6px;
+  color: var(--text); text-decoration: none; font-size: 14px; font-weight: 500;
+  transition: background var(--t-fast);
+}
+.watch-main:hover, .watch-more:hover, .watch-more[aria-expanded="true"] { background: rgb(var(--accent-rgb) / .14); }
+.watch-main:focus-visible, .watch-more:focus-visible { outline-offset: -3px; border-radius: 999px; }
+.watch-play {
+  flex: none; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%;
+  background: var(--accent); color: var(--on-accent); transition: transform var(--t) var(--ease);
+}
+.watch-main:hover .watch-play { transform: scale(1.08); }
+.watch-label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.watch-label b { font-weight: 650; }
+.watch-ext { color: var(--muted); }
+.watch-more {
+  flex: none; display: grid; place-items: center; width: 42px; padding: 0 3px 0 0; border: 0;
+  border-left: 1px solid rgb(var(--accent-rgb) / .3); background: transparent; color: var(--text);
+  transition: background var(--t-fast);
+}
+.watch-more .ico { transition: transform var(--t) var(--ease); }
+.watch-more[aria-expanded="true"] .ico { transform: rotate(180deg); }
+.watch-menu {
+  position: absolute; top: calc(100% + 6px); left: 0; z-index: 1; min-width: 100%; width: max-content; max-width: min(320px, 76vw);
+  max-height: 232px; overflow-y: auto; overscroll-behavior: contain; padding: 6px;
+  background: var(--surface-2); border: 1px solid var(--border-strong); border-radius: 13px;
+  box-shadow: 0 20px 50px -12px rgb(0 0 0 / .9); animation: pop var(--t-fast) var(--ease);
+}
+.watch-item { display: flex; align-items: center; gap: 10px; min-height: 42px; padding: 0 10px; border-radius: 9px; color: var(--text); text-decoration: none; font-size: 14px; }
+.watch-item:hover, .watch-item:focus-visible { background: var(--surface-3); }
+.watch-name { font-weight: 550; white-space: nowrap; }
+.watch-host { flex: 1; min-width: 0; color: var(--muted); font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .rnum { font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums; }
 /* Description reads as reference info (softer); your Note stands apart in its own panel. */
 .d-desc .prose { color: #a8a8b0; font-size: 14.5px; line-height: 1.6; }
@@ -620,6 +660,39 @@ select.inp { appearance: none; background-image: linear-gradient(45deg, transpar
 .color-row .swatch { width: 24px; height: 24px; }
 .add-row { display: flex; gap: 10px; margin-top: 12px; }
 .add-row .inp { height: 38px; max-width: 300px; }
+/* watch button sites */
+.panel-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+.panel-top h2 { margin: 0; }
+.panel-top + p { margin: -6px 0 14px; }
+.switch {
+  position: relative; flex: none; width: 42px; height: 25px; padding: 0; border-radius: 999px;
+  border: 1px solid var(--border-strong); background: var(--surface-3);
+  transition: background var(--t-fast), border-color var(--t-fast);
+}
+.switch::after {
+  content: ''; position: absolute; top: 3px; left: 3px; width: 17px; height: 17px; border-radius: 50%;
+  background: var(--muted); transition: transform var(--t) var(--ease), background var(--t-fast);
+}
+.switch[aria-checked="true"] { background: var(--accent); border-color: var(--accent); }
+.switch[aria-checked="true"]::after { transform: translateX(17px); background: var(--on-accent); }
+.watch-list { transition: opacity var(--t) var(--ease); }
+.watch-list.off { opacity: .5; }
+.watch-row.off .inp { color: var(--muted); }
+.watch-row .inp { font-size: 14px; }
+.watch-row .w-name { flex: 0 1 140px; font-weight: 550; }
+.watch-row .w-url { flex: 1 1 0; max-width: none; color: var(--muted); }
+.watch-row .w-url:focus { color: var(--text); }
+.watch-row .t-actions { margin-left: 0; }
+.watch-add .inp { flex: 1; max-width: none; }
+.panel > .watch-help { margin: 10px 0 0; color: var(--dim); }
+.panel > .watch-help.err { color: var(--danger); }
+@media (max-width: 700px) {
+  .watch-row { flex-wrap: wrap; }
+  .watch-row .w-name { flex: 1 1 0; max-width: none; }
+  .watch-row .w-url { flex: 1 0 100%; }
+  .watch-row .t-actions { flex: 1 0 100%; justify-content: flex-end; }
+  .watch-row .inp { font-size: 16px; } /* smaller text makes iPhones zoom in */
+}
 .attribution { color: var(--dim); font-size: 12px; margin: 4px 2px 0; }
 
 /* ---------- auth ---------- */

@@ -6,6 +6,7 @@
 //     supabaseKey: 'sb_publishable_...',
 //     tmdbApiKey: 'your TMDB key',
 //     language: 'en-US',
+//     watchSites: ['https://example.com/search?q=fight+club'],
 //   };
 //
 // Without Supabase values the app runs in local mode: the list is saved only in this browser.
@@ -18,6 +19,9 @@ const DEFAULTS = {
   tmdbApiKey: '',
   // Language of TMDB data (titles, synopses) and dates, as a TMDB language code like 'en-US' or 'de-DE'.
   language: 'en-US',
+  // Sites the "Watch on" button starts with, as search links (see Settings → Watch button).
+  // Used until the list is changed in Settings.
+  watchSites: [],
 };
 
 let local = {};

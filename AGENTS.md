@@ -11,5 +11,6 @@ series and anime, with optional Supabase sync and TMDB data.
   address to use browser-only data even when Supabase is set up.
 - **Code:** `js/app.js` (interface), `js/db.js` (Supabase and local backends with the same shape),
   `js/tmdb.js` (TMDB requests and caching), `js/recommend.js` (recommendation engine),
+  `js/links.js` (watch button links),
   `css/styles.css`, `sw.js` (network-first service worker: bump `CACHE` when changing cached files),
   `supabase/schema.sql` (tables, access rules, storage).

@@ -13,6 +13,7 @@ computers.
   and note words, director and actors.
 - **Add by name:** search TMDB and get the poster, year, synopsis, genres and cast filled in.
 - **Cards:** a large poster, synopsis, your note, rating, and the cast with links to TMDB.
+- **Watch button:** jump from a card to the title's search on any site you add in Settings.
 - **Statistics:** charts and numbers about your list.
 - **Recommendations:** an endless feed that combines your ratings, favorite genres, topics and directors,
   with filters, one-click adding, and a list of titles you've hidden.
@@ -80,6 +81,7 @@ css/styles.css                            all styles
 js/app.js                                 the interface
 js/db.js                                  Supabase and local storage
 js/tmdb.js                                TMDB search and details
+js/links.js                               links of the watch button
 js/recommend.js                           the recommendation engine
 js/config.js                              default settings (keys go in js/config.local.js)
 supabase/                                 database schema and upgrade scripts

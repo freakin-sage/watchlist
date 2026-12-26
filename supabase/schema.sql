@@ -57,6 +57,7 @@ create table if not exists public.settings (
 -- For databases created before tabs existed.
 alter table public.settings add column if not exists tabs jsonb;
 alter table public.settings add column if not exists hidden_recs jsonb;
+alter table public.settings add column if not exists watch_links jsonb;
 alter table public.items add column if not exists watched_at timestamptz;
 
 -- Keep items.updated_at current.

@@ -23,6 +23,7 @@ and find what to watch next. One list per account; no sharing or social features
 | `supabaseUrl`, `supabaseKey` | Both set: **online mode**. Otherwise: **local mode** |
 | `tmdbApiKey` | v3 key or v4 read token. Without it, TMDB features are off |
 | `language` | Language of TMDB data and of dates (default `en-US`). Does not translate the interface |
+| `watchSites` | Search links the watch button starts with (default none), used until the list is changed in Settings |
 
 - **Online mode:** email and password sign-in; data in Supabase, shared between devices.
 - **Local mode:** no sign-in; data in this browser's `localStorage`, tied to the exact address.
@@ -35,7 +36,7 @@ and find what to watch next. One list per account; no sharing or social features
 | Item | title (1–300 characters), description, poster (`image_url`) or own photo (`image_path`), category, status, rating, note, favorite, TMDB id and type, watch date, created and updated times |
 | Category | name (1–40), position |
 | Status | name (1–40), icon, color, optional built-in key, position |
-| Settings | display name, accent color, sidebar tabs, hidden recommendations |
+| Settings | display name, accent color, sidebar tabs, hidden recommendations, watch button sites |
 
 - Rating is 0.5–10 in half steps, or empty.
 - The watch date is set when an item's status becomes Watched in the form, stays when it is edited, and is
@@ -72,6 +73,10 @@ and find what to watch next. One list per account; no sharing or social features
 Poster (tap to enlarge), title linking to TMDB, category and status, rating, description (your own
 text, otherwise the TMDB synopsis), note, director or creator and up to 18 cast members, date added.
 
+**Watch button:** "Watch on (site)" opens that site's search for the title, without the year, in a new
+tab. It shows once a site is added in Settings. With several sites enabled, the first is the button and
+an arrow beside it lists them all.
+
 ### 5.4 Statistics
 
 Counts and charts from your list: statuses, ratings, categories, titles added in the last 12 months,
@@ -99,8 +104,14 @@ is scrolled away.
 
 ### 5.6 Settings
 
-Display name, accent color, tabs, categories, statuses, hidden recommendations and **Export backup**
+Display name, accent color, watch button, tabs, categories, statuses, hidden recommendations and **Export backup**
 (a JSON file). Online mode also has password change and sign-out (this device or all devices).
+
+Watch button: on or off as a whole, plus a list of sites you can add, rename, reorder, turn off and
+remove. A site is added by pasting its search link; the app finds where the title goes, or you mark the
+place with `{title}` (`{title-dashes}` for addresses like `/search/fight-club`). No sites are built in;
+`watchSites` in the configuration sets the starting list.
+Databases without the column (`supabase/005_watch_links.sql` not run) keep the sites on each device.
 
 ## 6. Architecture
 
@@ -110,6 +121,7 @@ Display name, accent color, tabs, categories, statuses, hidden recommendations a
 | `js/app.js` | Interface and app logic |
 | `js/db.js` | Two storage backends with the same methods: Supabase and local |
 | `js/tmdb.js` | TMDB requests and caching |
+| `js/links.js` | Watch button links: reading a pasted search link, filling in a title |
 | `js/recommend.js` | Recommendation engine: taste profile, candidates, scoring |
 | `js/icons.js` | Icons |
 | `sw.js`, `manifest.webmanifest` | Offline cache and installing |

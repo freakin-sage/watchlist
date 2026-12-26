@@ -2,6 +2,7 @@ import { CONFIG } from './config.js';
 import { createBackend } from './db.js';
 import { icon, STATUS_ICONS, LOGO } from './icons.js';
 import { hasTmdb, searchTmdb, posterUrl, tmdbPageUrl, tmdbRef, stripTmdbLinks, cachedOverview, fetchOverview, cachedPeople, fetchPeople, personUrl, cachedMeta, fetchAllDetails, fetchFeatures, genreLists } from './tmdb.js';
+import { buildLink, linkHost, parseLink, SAMPLE, siteName } from './links.js';
 import { buildProfile, canonGenres, genreAffinity, matchedTraits, pickBatch, recKind, roundOf, ROUNDS, scoreOf } from './recommend.js';
 
 /* =========================================================
@@ -159,6 +160,35 @@ async function pruneTabs() {
   if (!Array.isArray(S.settings.tabs)) return;
   const valid = tabConfig();
   if (valid.length !== S.settings.tabs.length) await saveTabs(valid).catch(() => {});
+}
+
+/* =========================================================
+   "Watch on" sites
+   ========================================================= */
+// Kept in settings.watch_links as { on, sites: [{ id, name, url, on }] }; the first enabled site is
+// the button itself, the rest are in its menu. If the database doesn't have that column yet
+// (supabase/005_watch_links.sql), they're kept on this device instead.
+const WATCH_KEY = 'wl-watch-links';
+// Until a list has been saved, the sites from the config (watchSites) are used.
+const defaultSites = () => [].concat(CONFIG.watchSites ?? []).map((link, i) => {
+  const { url } = parseLink(link);
+  return url && { id: `default-${i}`, name: siteName(url).slice(0, 24), url, on: true };
+}).filter(Boolean);
+function watchLinks() {
+  let w = S.settings.watch_links;
+  if (!w) try { w = JSON.parse(localStorage.getItem(WATCH_KEY)); } catch { /* ignore */ }
+  const sites = Array.isArray(w?.sites) ? w.sites.filter((x) => x?.id && x.name && parseLink(x.url).url) : defaultSites();
+  return { on: w?.on !== false, sites };
+}
+const activeSites = () => { const w = watchLinks(); return w.on ? w.sites.filter((x) => x.on !== false) : []; };
+async function saveWatchLinks(w) {
+  try {
+    S.settings = await S.backend.saveSettings({ watch_links: w });
+    try { localStorage.removeItem(WATCH_KEY); } catch { /* fine */ }
+  } catch (e) {
+    if (e?.code !== 'PGRST204') throw e;
+    localStorage.setItem(WATCH_KEY, JSON.stringify(w));
+  }
 }
 
 /* =========================================================
@@ -1180,6 +1210,40 @@ function castSection(people) {
   return sec;
 }
 
+// "Watch on …" button: opens the title's search on your first site; with several sites enabled,
+// the arrow beside it lists them all.
+function watchButton(title) {
+  const sites = activeSites();
+  if (!sites.length) return null;
+  const link = (s, cls, inner) => `<a class="${cls}" href="${esc(buildLink(s.url, title))}" target="_blank" rel="noopener noreferrer" title="Search for this title on ${esc(linkHost(s.url))}">${inner}</a>`;
+  const [first] = sites;
+  const box = el(`
+    <div class="watch">
+      <div class="watch-btn">
+        ${link(first, 'watch-main', `<span class="watch-play">${icon('play', { size: 13, fill: true })}</span><span class="watch-label">Watch on <b>${esc(first.name)}</b></span>${icon('external', { size: 15, cls: 'watch-ext' })}`)}
+        ${sites.length > 1 ? `<button type="button" class="watch-more" aria-label="Choose another site" title="Choose another site" aria-expanded="false">${icon('chevron-down', { size: 17 })}</button>` : ''}
+      </div>
+      ${sites.length > 1 ? `<div class="watch-menu" hidden>${sites.map((s) => link(s, 'watch-item', `<span class="watch-name">${esc(s.name)}</span><span class="watch-host">${esc(linkHost(s.url))}</span>${icon('external', { size: 15, cls: 'watch-ext' })}`)).join('')}</div>` : ''}
+    </div>`);
+  const more = $('.watch-more', box), menu = $('.watch-menu', box);
+  const outside = (e) => { if (!box.isConnected || !box.contains(e.target)) toggle(false); };
+  const toggle = (open) => {
+    menu.hidden = !open;
+    more.setAttribute('aria-expanded', open);
+    document[open ? 'addEventListener' : 'removeEventListener']('pointerdown', outside, true);
+    if (open) menu.scrollIntoView({ block: 'nearest', behavior: REDUCED ? 'auto' : 'smooth' });
+  };
+  if (more) {
+    more.onclick = () => toggle(menu.hidden);
+    menu.addEventListener('click', (e) => { if (e.target.closest('a')) toggle(false); });
+    // Escape closes the menu first, and the card only after that.
+    box.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && !menu.hidden) { e.preventDefault(); e.stopPropagation(); toggle(false); more.focus(); }
+    });
+  }
+  return box;
+}
+
 function openDetail(id, origin) {
   const item = S.items.find((i) => i.id === id);
   if (!item) return;
@@ -1218,6 +1282,8 @@ function openDetail(id, origin) {
       </div>
       <button type="button" class="icon-btn close-x" aria-label="Close">${icon('x', { size: 18 })}</button>
     </div>`);
+  const watch = watchButton(item.title);
+  if (watch) $('.detail-rating', panel).after(watch);
   const img = $('.detail-media img', panel);
   img?.addEventListener('error', () => img.replaceWith(el(`<div class="ph">${esc(initial(item.title))}</div>`)), { once: true });
   // While the poster is expanded, Escape or a click outside shrinks it back first.
@@ -1260,7 +1326,7 @@ function openDetail(id, origin) {
     fetchOverview(ref).then((text) => {
       if (!text || !panel.isConnected) return;
       const sec = el(`<section class="dsec d-desc"><h3>Description</h3><p class="prose">${esc(text)}</p></section>`);
-      $('.detail-rating', panel).after(sec);
+      (watch || $('.detail-rating', panel)).after(sec);
       animate(sec, [{ opacity: 0, transform: 'translateY(6px)' }, { opacity: 1, transform: 'none' }], 320);
     }).catch(() => {});
   }
@@ -2403,6 +2469,20 @@ function renderSettings() {
       </section>
 
       <section class="panel">
+        <div class="panel-top">
+          <h2 id="watch-h">Watch button</h2>
+          <button type="button" class="switch w-on" role="switch" aria-labelledby="watch-h" aria-checked="${watchLinks().on}"></button>
+        </div>
+        <p class="muted sm">A button on each title's card that looks the title up on your favorite site. The first enabled site opens with one click; the others are in the button's menu.</p>
+        <div class="slist watch-list"></div>
+        <form class="add-row watch-add" novalidate>
+          <input class="inp" type="text" inputmode="url" autocapitalize="off" autocomplete="off" spellcheck="false" placeholder="https://example.com/search?q=fight+club" aria-label="Search link of a site" aria-describedby="watch-help">
+          <button type="submit" class="btn">${icon('plus', { size: 18 })}Add</button>
+        </form>
+        <p class="watch-help sm" id="watch-help" aria-live="polite"></p>
+      </section>
+
+      <section class="panel">
         <h2>Tabs</h2>
         <p class="muted sm">Choose which tabs appear in the sidebar. A tab can show one status, one category, or your favorites.</p>
         <div class="slist tab-list"></div>
@@ -2518,10 +2598,92 @@ function renderSettings() {
     } catch (err) { toast(errMsg(err), 'error'); }
   });
 
+  // watch button
+  $('.w-on', inner).onclick = async (e) => {
+    const w = watchLinks();
+    if (await updateWatch({ ...w, on: !w.on })) e.target.setAttribute('aria-checked', !w.on);
+  };
+  const watchAdd = $('.watch-add', inner), watchInp = $('input', watchAdd), help = $('.watch-help', inner);
+  const watchHelp = (error = '') => {
+    help.textContent = error || `Search any site for “${SAMPLE}” and paste the link of the results page.`;
+    help.classList.toggle('err', Boolean(error));
+    watchInp.classList.toggle('invalid', Boolean(error));
+  };
+  watchHelp();
+  watchInp.addEventListener('input', () => watchHelp());
+  watchAdd.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const { url, error } = parseLink(watchInp.value);
+    if (error) return watchHelp(error);
+    const w = watchLinks();
+    if (w.sites.some((x) => x.url === url)) return watchHelp('This site is already in the list.');
+    if (await updateWatch({ ...w, sites: [...w.sites, { id: crypto.randomUUID(), name: siteName(url).slice(0, 24), url, on: true }] })) {
+      watchInp.value = '';
+      watchHelp();
+      toast('Site added');
+    }
+  });
+
+  renderWatchList();
   renderTabList();
   renderCatList();
   renderStatusList();
   renderHiddenList();
+}
+
+async function updateWatch(w) {
+  try {
+    await saveWatchLinks(w);
+    renderWatchList();
+    return true;
+  } catch (e) { toast(errMsg(e), 'error'); return false; }
+}
+
+function renderWatchList() {
+  const list = $('.watch-list');
+  if (!list) return;
+  const { on, sites } = watchLinks();
+  list.classList.toggle('off', !on);
+  list.innerHTML = sites.map((s, i) => `
+    <div class="srow watch-row ${s.on === false ? 'off' : ''}" data-id="${esc(s.id)}">
+      <button type="button" class="switch w-site" role="switch" aria-label="Show ${esc(s.name)}" aria-checked="${s.on !== false}"></button>
+      <input class="inp w-name" value="${esc(s.name)}" maxlength="24" aria-label="Site name">
+      <input class="inp w-url" type="text" inputmode="url" autocapitalize="off" autocomplete="off" spellcheck="false" value="${esc(s.url)}" aria-label="Search link of ${esc(s.name)}">
+      <span class="t-actions">
+        <a class="icon-btn" href="${esc(buildLink(s.url, SAMPLE))}" target="_blank" rel="noopener noreferrer" aria-label="Try ${esc(s.name)}" title="Try it with “${SAMPLE}”">${icon('external', { size: 18 })}</a>
+        <button type="button" class="icon-btn up" aria-label="Move up" ${i === 0 ? 'disabled' : ''}>${icon('chevron-up', { size: 18 })}</button>
+        <button type="button" class="icon-btn down" aria-label="Move down" ${i === sites.length - 1 ? 'disabled' : ''}>${icon('chevron-down', { size: 18 })}</button>
+        <button type="button" class="icon-btn danger del" aria-label="Remove ${esc(s.name)}">${icon('trash', { size: 18 })}</button>
+      </span>
+    </div>`).join('');
+
+  $$('.watch-row', list).forEach((row, i) => {
+    const s = sites[i];
+    // Reads the saved list again each time, so quick edits in a row don't undo each other.
+    const change = (fn) => { const w = watchLinks(); return updateWatch({ ...w, sites: fn(w.sites) }); };
+    const patch = (p) => change((all) => all.map((x) => (x.id === s.id ? { ...x, ...p } : x)));
+    const move = (d) => change((all) => {
+      const next = [...all], k = next.findIndex((x) => x.id === s.id);
+      [next[k], next[k + d]] = [next[k + d], next[k]];
+      return next;
+    });
+    $('.w-site', row).onclick = () => patch({ on: s.on === false });
+    $('.up', row).onclick = () => move(-1);
+    $('.down', row).onclick = () => move(1);
+    $('.del', row).onclick = () => change((all) => all.filter((x) => x.id !== s.id));
+    const name = $('.w-name', row), url = $('.w-url', row);
+    [name, url].forEach((inp) => inp.addEventListener('keydown', (e) => e.key === 'Enter' && inp.blur()));
+    name.addEventListener('change', async () => {
+      const v = name.value.trim();
+      if (!v) { name.value = s.name; return; }
+      if (await patch({ name: v })) toast('Saved');
+    });
+    url.addEventListener('change', async () => {
+      const res = parseLink(url.value);
+      if (res.error) { url.value = s.url; toast(res.error, 'error'); return; }
+      if (await patch({ url: res.url })) toast('Saved');
+    });
+  });
 }
 
 function renderHiddenList() {
