@@ -2510,11 +2510,11 @@ function renderSettings() {
           <button type="submit" class="btn">${icon('plus', { size: 18 })}Add</button>
         </form>
       </section>
-      <section class="panel">
-        <h2>Hidden recommendations</h2>
+      <details class="panel fold hidden-fold" ${hiddenOpen ? 'open' : ''}>
+        <summary><h2>Hidden recommendations</h2>${icon('chevron-down', { size: 18 })}</summary>
         <p class="muted sm">Titles you chose not to see in Recommendations. Show one again and it can come back.</p>
         <div class="slist hidden-list"></div>
-      </section>
+      </details>
       <p class="attribution">Movie and show search uses the TMDB API but is not endorsed or certified by TMDB.</p>
     </div>`;
 
@@ -2629,6 +2629,8 @@ function renderSettings() {
   renderCatList();
   renderStatusList();
   renderHiddenList();
+  const fold = $('.hidden-fold', inner);
+  fold.addEventListener('toggle', () => { hiddenOpen = fold.open; });
 }
 
 async function updateWatch(w) {
@@ -2685,6 +2687,8 @@ function renderWatchList() {
     });
   });
 }
+
+let hiddenOpen = false;
 
 function renderHiddenList() {
   const list = $('.hidden-list');

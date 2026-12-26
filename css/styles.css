@@ -618,9 +618,18 @@ select.inp { appearance: none; background-image: linear-gradient(45deg, transpar
 
 /* ---------- settings ---------- */
 .settings { display: flex; flex-direction: column; gap: 16px; max-width: 760px; padding-top: 4px; }
+/* no scroll anchoring: an unfolding section grows downward instead of pushing the page up */
+.settings { overflow-anchor: none; }
 .panel { padding: 20px; border-radius: var(--radius); border: 1px solid var(--border); background: var(--surface); }
 .panel h2 { margin: 0 0 14px; font-size: 16px; font-weight: 600; }
 .panel > p { margin: -6px 0 14px; }
+.fold > summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: -20px; padding: 20px; border-radius: var(--radius); list-style: none; cursor: pointer; user-select: none; }
+.fold > summary::-webkit-details-marker { display: none; }
+.fold > summary h2 { margin: 0; }
+.fold > summary svg { flex: none; color: var(--muted); transition: transform var(--t-fast) var(--ease); }
+.fold[open] > summary { margin-bottom: -12px; }
+.fold[open] > summary svg { transform: rotate(180deg); }
+.fold > summary + p { margin: 0 0 14px; }
 .profile { display: flex; align-items: center; gap: 16px; margin-bottom: 16px; }
 .avatar {
   flex: none; width: 56px; height: 56px; display: grid; place-items: center; border-radius: 50%;
