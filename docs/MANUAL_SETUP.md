@@ -44,7 +44,6 @@ mode even when Supabase is set up.
 
 1. Create a free project at https://supabase.com.
 2. **SQL Editor → New query** → paste all of `supabase/schema.sql` → **Run**.
-   (Created your database with an older version? Run the other files in `supabase/` once each.)
 3. **Authentication → Users → Add user → Create new user**: your email and a password, tick
    **Auto Confirm User**. Then **Sign In / Providers** → turn off **Allow new users to sign up**.
 4. **Project Settings → API Keys**: copy the **Project URL** and the **publishable** key into
@@ -75,6 +74,24 @@ GitHub repository won't include it, because it isn't in the repository.
 
 - **iPhone:** open your address, then Share → **Add to Home Screen**.
 - **Android / computer (Chrome, Edge):** the install icon in the address bar.
+
+## 7. Update
+
+**Settings** shows your version at the bottom, and tells you when a new one is available.
+
+1. Use **Settings → Export backup** and keep a copy of the app folder.
+2. In the app folder, get the new version. Your `js/config.local.js` stays.
+   ```bash
+   git pull origin main
+   ```
+   Downloaded a ZIP instead? Download the new one and copy its files over the old ones.
+3. Online only: in Supabase, **SQL Editor → New query**, run all of `supabase/schema.sql`, then all of
+   `supabase/004_watched_at.sql`. Both are safe to run again on an existing list.
+4. Online only: deploy again from the same folder (`vercel deploy --prod`), to the same project.
+5. Reload the app.
+
+If you translated or changed the app, `git pull` may ask you to commit your changes first or report
+conflicts. An AI assistant can sort that out: use the update prompt in the README.
 
 ## Translating the interface
 

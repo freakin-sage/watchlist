@@ -1,6 +1,6 @@
 # Watchlist: specification
 
-Describes the app as it is built (version 2.0). Update it when behaviour changes.
+Describes the app as it is built (version 2.1). Update it when behaviour changes.
 
 ## 1. Purpose
 
@@ -113,6 +113,15 @@ place with `{title}` (`{title-dashes}` for addresses like `/search/fight-club`).
 `watchSites` in the configuration sets the starting list.
 Databases without the column (`supabase/005_watch_links.sql` not run) keep the sites on each device.
 
+### 5.7 Updates
+
+- `version.json` lists the releases with their notes. The app's own copy is its version; the copy on
+  GitHub's `main` is the latest one. The app compares them about once a day.
+- When a newer version exists, the Settings tab gets a dot (until Settings is opened) and Settings shows
+  what's new, a prompt to copy into an AI assistant, and a link to the manual steps. The app doesn't
+  update itself.
+- Settings shows the version at the bottom, with **Check for updates**.
+
 ## 6. Architecture
 
 | File | Role |
@@ -121,6 +130,7 @@ Databases without the column (`supabase/005_watch_links.sql` not run) keep the s
 | `js/app.js` | Interface and app logic |
 | `js/db.js` | Two storage backends with the same methods: Supabase and local |
 | `js/tmdb.js` | TMDB requests and caching |
+| `js/update.js`, `version.json` | Version number, release notes and the update notice |
 | `js/links.js` | Watch button links: reading a pasted search link, filling in a title |
 | `js/recommend.js` | Recommendation engine: taste profile, candidates, scoring |
 | `js/icons.js` | Icons |
@@ -138,6 +148,9 @@ Databases without the column (`supabase/005_watch_links.sql` not run) keep the s
 - Only the Supabase publishable (anon) key is used, never the service role key.
 - Sign-ups should be turned off in Supabase. This is a setup step; the code doesn't enforce it.
 - Any key the app uses is visible to whoever can open the deployed site.
+
+- The update check only downloads a public file from GitHub, without the site's address or any data from
+  the list.
 
 ## 8. Known limits
 

@@ -3,6 +3,7 @@ import { createBackend } from './db.js';
 import { icon, STATUS_ICONS, LOGO } from './icons.js';
 import { hasTmdb, searchTmdb, posterUrl, tmdbPageUrl, tmdbRef, stripTmdbLinks, cachedOverview, fetchOverview, cachedPeople, fetchPeople, personUrl, cachedMeta, fetchAllDetails, fetchFeatures, genreLists } from './tmdb.js';
 import { buildLink, linkHost, parseLink, SAMPLE, siteName } from './links.js';
+import { checkForUpdate, currentVersion, newReleases, REPO_URL, UPDATE_PROMPT } from './update.js';
 import { buildProfile, canonGenres, genreAffinity, matchedTraits, pickBatch, recKind, roundOf, ROUNDS, scoreOf } from './recommend.js';
 
 /* =========================================================
@@ -307,6 +308,7 @@ async function startApp() {
   S.tab = isPage(prefs.tab) || tabById(prefs.tab) ? prefs.tab : 'home';
   S.filtersOpen = isWide() && prefs.filtersOpen;
   renderApp();
+  lookForUpdate();
 }
 
 function friendlyAuthError(ex) {
@@ -543,8 +545,8 @@ function renderSidebar() {
     <button class="tab" type="button" data-tab="stats" title="Statistics" ${S.tab === 'stats' ? 'aria-current="page"' : ''}>
       <span class="tab-ico">${icon('chart', { size: 20 })}</span><span class="label">Statistics</span>
     </button>
-    <button class="tab" type="button" data-tab="settings" title="Settings" ${S.tab === 'settings' ? 'aria-current="page"' : ''}>
-      <span class="tab-ico">${icon('gear', { size: 20 })}</span><span class="label">Settings</span>
+    <button class="tab" type="button" data-tab="settings" title="${updateUnseen() ? 'Settings: update available' : 'Settings'}" ${S.tab === 'settings' ? 'aria-current="page"' : ''}>
+      <span class="tab-ico ${updateUnseen() ? 'has-dot' : ''}">${icon('gear', { size: 20 })}</span><span class="label">Settings</span>
     </button>
     <button class="tab collapse-btn" type="button" title="${small ? 'Show names' : 'Icons only'}" aria-label="${small ? 'Expand sidebar' : 'Collapse sidebar'}">
       <span class="tab-ico">${icon(small ? 'chevrons-right' : 'chevrons-left', { size: 20 })}</span><span class="label">Collapse</span>
@@ -2417,6 +2419,7 @@ function renderSettings() {
   inner.innerHTML = `
     <header class="main-head"><h1>Settings</h1></header>
     <div class="settings">
+      <div class="update-slot" hidden></div>
       <section class="panel">
         <h2>Profile</h2>
         <div class="profile">
@@ -2516,7 +2519,9 @@ function renderSettings() {
         <div class="slist hidden-list"></div>
       </details>
       <p class="attribution">Movie and show search uses the TMDB API but is not endorsed or certified by TMDB.</p>
+      <p class="attribution version-line"></p>
     </div>`;
+  paintUpdate();
 
   // profile
   const nameInp = $('.s-name', inner);
@@ -2686,6 +2691,63 @@ function renderWatchList() {
       if (await patch({ url: res.url })) toast('Saved');
     });
   });
+}
+
+/* ---------- updates ---------- */
+// The dot on the Settings tab goes away once you've opened Settings for that version.
+const updateUnseen = () => { const [r] = newReleases(); return Boolean(r && prefs.updateSeen !== r.version); };
+
+async function lookForUpdate(force = false) {
+  const ok = await checkForUpdate({ force });
+  if (!$('.app')) return ok;
+  paintUpdate();
+  if (updateUnseen()) renderSidebar();
+  return ok;
+}
+
+function paintUpdate() {
+  const slot = $('.update-slot'), line = $('.version-line');
+  if (!slot || !line) return;
+  const news = newReleases(), mine = currentVersion();
+  slot.hidden = !news.length;
+  slot.innerHTML = news.length ? `
+    <section class="panel update-panel">
+      <h2>${icon('download', { size: 18 })}Version ${esc(news[0].version)} is available</h2>
+      <p class="muted sm">You have version ${esc(mine)}. What's new:</p>
+      <ul class="update-notes">${news.flatMap((r) => r.notes).slice(0, 12).map((n) => `<li>${esc(n)}</li>`).join('')}</ul>
+      <p class="muted sm">To update, paste this into an AI assistant that can work with files on your computer, such as Claude Code. Your list and keys stay.</p>
+      <pre class="update-prompt" tabindex="0">${esc(UPDATE_PROMPT)}</pre>
+      <div class="btn-row">
+        <button type="button" class="btn primary u-copy">Copy prompt</button>
+        <a class="btn ghost" href="${esc(REPO_URL)}/blob/main/docs/MANUAL_SETUP.md#7-update" target="_blank" rel="noopener noreferrer">Update by hand${icon('external', { size: 16 })}</a>
+      </div>
+    </section>` : '';
+  if (news.length) {
+    $('.u-copy', slot).onclick = async () => {
+      try {
+        await navigator.clipboard.writeText(UPDATE_PROMPT);
+        toast('Prompt copied');
+      } catch {
+        // Copying can be blocked (for example without https): select the text instead.
+        getSelection().selectAllChildren($('.update-prompt', slot));
+        toast('Press copy: the prompt is selected');
+      }
+    };
+    if (updateUnseen()) {
+      prefs.updateSeen = news[0].version;
+      savePrefs();
+      renderSidebar();
+    }
+  }
+  line.innerHTML = mine ? `Version ${esc(mine)} · <button type="button" class="link-btn u-check">Check for updates</button>` : '';
+  const check = $('.u-check', line);
+  if (check) check.onclick = async () => {
+    check.disabled = true;
+    const ok = await lookForUpdate(true);
+    if (!ok) { check.disabled = false; toast("Couldn't check for updates. Try again later.", 'error'); }
+    else if (newReleases().length) $('.main')?.scrollTo({ top: 0, behavior: REDUCED ? 'auto' : 'smooth' });
+    else toast('You have the latest version');
+  };
 }
 
 let hiddenOpen = false;
@@ -2910,6 +2972,9 @@ function exportBackup() {
 /* =========================================================
    Sync when you come back to the app
    ========================================================= */
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && $('.app')) lookForUpdate();
+});
 document.addEventListener('visibilitychange', async () => {
   if (document.visibilityState !== 'visible' || !S.user || S.backend?.mode !== 'supabase') return;
   if (Date.now() - S.lastLoad < 15000 || modalStack.length) return;

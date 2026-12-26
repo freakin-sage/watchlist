@@ -43,6 +43,21 @@ The assistant will:
 
 You type passwords only on the official websites, never in the chat.
 
+## Update to the latest version
+
+Already have Watchlist? Paste this into your AI assistant:
+
+```text
+Update my Watchlist app to the latest version from https://github.com/freakin-sage/watchlist
+Follow setup/AI_UPDATE.md from that repository, step by step.
+```
+
+It backs up your copy, gets the new version, updates your database and site if you use Watchlist online,
+and keeps your keys, your list and your translation. To do it by hand, see
+[Update](docs/MANUAL_SETUP.md#7-update) in the manual guide.
+
+From version 2.1, the app tells you in **Settings** when a new version is available.
+
 ## Set it up yourself
 
 See [docs/MANUAL_SETUP.md](docs/MANUAL_SETUP.md). The short version:
@@ -71,7 +86,8 @@ keys in `js/config.local.js` to turn on TMDB and syncing.
 Your keys stay in `js/config.local.js` on your computer; it isn't part of this repository. Online, your
 list is in your own Supabase project, protected by your login and database access rules (each user sees
 only their own rows), with sign-ups turned off so nobody else can create an account. Local mode stores
-everything in your browser.
+everything in your browser. About once a day the app downloads the latest version number from GitHub to
+tell you about updates; nothing about you or your list is sent.
 
 ## Project structure
 
@@ -81,11 +97,14 @@ css/styles.css                            all styles
 js/app.js                                 the interface
 js/db.js                                  Supabase and local storage
 js/tmdb.js                                TMDB search and details
+js/update.js                              version number and update notice
 js/links.js                               links of the watch button
 js/recommend.js                           the recommendation engine
 js/config.js                              default settings (keys go in js/config.local.js)
 supabase/                                 database schema and upgrade scripts
 setup/AI_SETUP.md                         setup guide for AI assistants
+setup/AI_UPDATE.md                        update guide for AI assistants
+version.json                              version number and what's new in each release
 docs/MANUAL_SETUP.md                      setup guide for people
 ```
 

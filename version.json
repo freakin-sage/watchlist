@@ -1,0 +1,19 @@
+{
+  "releases": [
+    {
+      "version": "2.1",
+      "date": "2026-12-26",
+      "notes": [
+        "Watch button: open a title's search on your favorite sites, right from its card.",
+        "Recommendations rebuilt around your whole taste, with better reasons under each title.",
+        "Statistics remember when you marked a title as watched.",
+        "Settings tell you when a new version is available."
+      ]
+    },
+    {
+      "version": "2.0",
+      "date": "2026-12-15",
+      "notes": ["First public version."]
+    }
+  ]
+}

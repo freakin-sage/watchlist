@@ -263,7 +263,5 @@ language, adjusted to what they set up:
 
 ## Updating later
 
-To get a newer version: `git pull` in the app folder (their `js/config.local.js` stays). If the
-app was translated, the pull may conflict with the translated files; resolve it by keeping their
-translations and applying the new changes. For online setups, run any new SQL files in
-`supabase/` that they haven't run yet, then `vercel deploy --prod`.
+Tell them that **Settings** shows when a new version is available, with a prompt to copy. To update an
+existing copy, follow `setup/AI_UPDATE.md`.
