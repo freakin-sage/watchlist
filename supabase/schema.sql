@@ -53,6 +53,7 @@ create table if not exists public.settings (
   display_name  text check (char_length(display_name) <= 40),
   accent        text not null default '#e5484d' check (accent ~* '^#[0-9a-f]{6}$'),
   tabs          jsonb,  -- sidebar tabs (which statuses/categories get a tab, and their order)
+  episode_tracker boolean not null default true,  -- season and episode counters under shows
   updated_at    timestamptz not null default now()
 );
 
@@ -60,6 +61,7 @@ create table if not exists public.settings (
 alter table public.settings add column if not exists tabs jsonb;
 alter table public.settings add column if not exists hidden_recs jsonb;
 alter table public.settings add column if not exists watch_links jsonb;
+alter table public.settings add column if not exists episode_tracker boolean not null default true;
 alter table public.items add column if not exists watched_at timestamptz;
 alter table public.items add column if not exists next_season integer check (next_season >= 1);
 alter table public.items add column if not exists next_episode integer check (next_episode >= 1);

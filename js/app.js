@@ -922,7 +922,24 @@ function updateFilterBadge() {
 // a tracker while their status is Watching or Not fully watched.
 const TRACKED = ['watching', 'partial'];
 const MAX_EPISODE = 9999;
+// Settings → Episode counter, on unless turned off. If the database doesn't have the column yet
+// (supabase/007_episode_tracker.sql), it's kept on this device instead.
+const TRACKER_KEY = 'wl-episode-tracker';
+function trackerOn() {
+  if (S.settings.episode_tracker != null) return S.settings.episode_tracker;
+  try { return localStorage.getItem(TRACKER_KEY) !== 'off'; } catch { return true; }
+}
+async function saveTracker(on) {
+  try {
+    S.settings = await S.backend.saveSettings({ episode_tracker: on });
+    try { localStorage.removeItem(TRACKER_KEY); } catch { /* fine */ }
+  } catch (e) {
+    if (e?.code !== 'PGRST204') throw e;
+    localStorage.setItem(TRACKER_KEY, on ? 'on' : 'off');
+  }
+}
 function isTracked(item) {
+  if (!trackerOn()) return false;
   if (!TRACKED.includes(statusById(item.status_id)?.key)) return false;
   const ref = tmdbRef(item);
   return ref ? ref.type === 'tv' : catKind(catById(item.category_id)?.name ?? '') !== 'movie';
@@ -2635,6 +2652,14 @@ function renderSettings() {
       </section>
 
       <section class="panel">
+        <div class="panel-top">
+          <h2 id="track-h">Episode counter</h2>
+          <button type="button" class="switch t-on" role="switch" aria-labelledby="track-h" aria-checked="${trackerOn()}"></button>
+        </div>
+        <p class="muted sm">Shows the season and episode to continue from under each show in Watching and Not fully watched. Turning it off hides the counters and keeps what you've set.</p>
+      </section>
+
+      <section class="panel">
         <h2>Tabs</h2>
         <p class="muted sm">Choose which tabs appear in the sidebar. A tab can show one status, one category, or your favorites.</p>
         <div class="slist tab-list"></div>
@@ -2751,6 +2776,15 @@ function renderSettings() {
       toast('Tab added');
     } catch (err) { toast(errMsg(err), 'error'); }
   });
+
+  // episode counter
+  $('.t-on', inner).onclick = async (e) => {
+    const on = !trackerOn();
+    try {
+      await saveTracker(on);
+      e.target.setAttribute('aria-checked', on);
+    } catch (err) { toast(errMsg(err), 'error'); }
+  };
 
   // watch button
   $('.w-on', inner).onclick = async (e) => {

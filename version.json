@@ -1,6 +1,11 @@
 {
   "releases": [
     {
+      "version": "2.4",
+      "date": "2026-12-30",
+      "notes": ["Turn the season and episode counter on or off in Settings → Episode counter."]
+    },
+    {
       "version": "2.3",
       "date": "2026-12-30",
       "notes": ["Remember where you stopped: shows in Watching and Not fully watched have a season and episode counter under their card."]

@@ -1,7 +1,7 @@
 // Network-first: always tries to fetch the latest version, falls back to cache when offline.
 // The browser's own cache is always rechecked: after an update it could otherwise mix old and new files,
 // and the app wouldn't start.
-const CACHE = 'watchlist-v10';
+const CACHE = 'watchlist-v11';
 const SHELL = ['./', 'index.html', 'css/styles.css', 'js/app.js', 'js/db.js', 'js/icons.js', 'js/tmdb.js', 'js/links.js', 'js/update.js', 'version.json', 'js/recommend.js', 'js/config.js', 'manifest.webmanifest', 'icons/icon.svg'];
 
 self.addEventListener('install', (e) => {

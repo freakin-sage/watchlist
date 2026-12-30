@@ -8,6 +8,7 @@ js/config.local.js
 # Local tool and system files
 .DS_Store
 .vercel/
+supabase/.temp/
 .claude/
 graphify-out/
 node_modules/

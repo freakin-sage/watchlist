@@ -1,6 +1,6 @@
 # Watchlist: specification
 
-Describes the app as it is built (version 2.3). Update it when behaviour changes.
+Describes the app as it is built (version 2.4). Update it when behaviour changes.
 
 ## 1. Purpose
 
@@ -36,7 +36,7 @@ and find what to watch next. One list per account; no sharing or social features
 | Item | title (1–300 characters), description, poster (`image_url`) or own photo (`image_path`), category, status, rating, note, favorite, TMDB id and type, watch date, season and episode to continue from, created and updated times |
 | Category | name (1–40), position |
 | Status | name (1–40), icon, color, optional built-in key, position |
-| Settings | display name, accent color, sidebar tabs, hidden recommendations, watch button sites |
+| Settings | display name, accent color, sidebar tabs, hidden recommendations, watch button sites, episode counter on or off |
 
 - Rating is 0.5–10 in half steps, or empty.
 - The watch date is set when an item's status becomes Watched in the form, stays when it is edited, and is
@@ -114,7 +114,7 @@ is scrolled away.
 
 ### 5.6 Settings
 
-Display name, accent color, watch button, tabs, categories, statuses, hidden recommendations and **Export backup**
+Display name, accent color, watch button, episode counter, tabs, categories, statuses, hidden recommendations and **Export backup**
 (a JSON file). Online mode also has password change and sign-out (this device or all devices).
 
 Watch button: on or off as a whole, plus a list of sites you can add, rename, reorder, turn off and
@@ -122,6 +122,9 @@ remove. A site is added by pasting its search link; the app finds where the titl
 place with `{title}` (`{title-dashes}` for addresses like `/search/fight-club`). No sites are built in;
 `watchSites` in the configuration sets the starting list.
 Databases without the column (`supabase/005_watch_links.sql` not run) keep the sites on each device.
+
+Episode counter: on by default. Off hides the season and episode trackers everywhere; saved positions are
+kept. Databases without the column (`supabase/007_episode_tracker.sql` not run) keep the setting on each device.
 
 ### 5.7 Updates
 
