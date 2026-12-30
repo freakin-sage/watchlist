@@ -13,6 +13,7 @@ computers.
   and note words, director and actors.
 - **Add by name:** search TMDB and get the poster, year, synopsis, genres and cast filled in.
 - **Cards:** a large poster, synopsis, your note, rating, and the cast with links to TMDB.
+- **Where you stopped:** the season and episode to continue from, under each show you're partway through.
 - **Watch button:** jump from a card to the title's search on any site you add in Settings.
 - **Statistics:** charts and numbers about your list.
 - **Recommendations:** an endless feed that combines your ratings, favorite genres, topics and directors,

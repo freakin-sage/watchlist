@@ -40,6 +40,8 @@ create table if not exists public.items (
   tmdb_id      integer,
   tmdb_type    text,
   watched_at   timestamptz,  -- when it was marked Watched
+  next_season  integer check (next_season >= 1),   -- where to continue a show from
+  next_episode integer check (next_episode >= 1),
   created_at   timestamptz not null default now(),
   updated_at   timestamptz not null default now()
 );
@@ -59,6 +61,8 @@ alter table public.settings add column if not exists tabs jsonb;
 alter table public.settings add column if not exists hidden_recs jsonb;
 alter table public.settings add column if not exists watch_links jsonb;
 alter table public.items add column if not exists watched_at timestamptz;
+alter table public.items add column if not exists next_season integer check (next_season >= 1);
+alter table public.items add column if not exists next_episode integer check (next_episode >= 1);
 
 -- Keep items.updated_at current.
 create or replace function public.touch_updated_at()

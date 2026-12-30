@@ -1,7 +1,7 @@
 import { CONFIG } from './config.js';
 import { createBackend } from './db.js';
 import { icon, STATUS_ICONS, LOGO } from './icons.js';
-import { hasTmdb, searchTmdb, posterUrl, tmdbPageUrl, tmdbRef, stripTmdbLinks, cachedOverview, fetchOverview, cachedPeople, fetchPeople, personUrl, cachedMeta, fetchAllDetails, fetchFeatures, genreLists } from './tmdb.js';
+import { hasTmdb, searchTmdb, posterUrl, tmdbPageUrl, tmdbRef, stripTmdbLinks, cachedOverview, fetchOverview, cachedPeople, fetchPeople, personUrl, cachedMeta, fetchAllDetails, fetchFeatures, fetchSeasons, genreLists } from './tmdb.js';
 import { buildLink, linkHost, parseLink, SAMPLE, siteName } from './links.js';
 import { checkForUpdate, currentVersion, newReleases, REPO_URL, UPDATE_PROMPT } from './update.js';
 import { buildProfile, canonGenres, genreAffinity, matchedTraits, pickBatch, recKind, roundOf, ROUNDS, scoreOf } from './recommend.js';
@@ -916,13 +916,153 @@ function updateFilterBadge() {
 }
 
 /* =========================================================
+   Where to continue a show (season and episode)
+   ========================================================= */
+// next_season / next_episode: the episode to start from next time. Shows (not movies) have
+// a tracker while their status is Watching or Not fully watched.
+const TRACKED = ['watching', 'partial'];
+const MAX_EPISODE = 9999;
+function isTracked(item) {
+  if (!TRACKED.includes(statusById(item.status_id)?.key)) return false;
+  const ref = tmdbRef(item);
+  return ref ? ref.type === 'tv' : catKind(catById(item.category_id)?.name ?? '') !== 'movie';
+}
+const posOf = (item) => (item?.next_season && item.next_episode ? { season: item.next_season, episode: item.next_episode } : null);
+const fmtPos = (p) => `S${p.season} · E${p.episode}`;
+
+// The bar under a card: the position itself, and +1 for the next episode. Both open the window
+// where the change is confirmed.
+function trackBar(id) {
+  const box = el(`
+    <div class="track" data-track="${id}">
+      <button type="button" class="track-main"><span class="track-cap">Continue from</span><span class="track-pos"></span></button>
+      <button type="button" class="track-next" aria-label="Next episode" title="Next episode">+1</button>
+    </div>`);
+  $('.track-main', box).onclick = () => openProgress(id);
+  $('.track-next', box).onclick = () => openProgress(id, { next: true });
+  paintTrack(box);
+  return box;
+}
+
+function paintTrack(box) {
+  const pos = posOf(S.items.find((i) => i.id === box.dataset.track));
+  box.classList.toggle('unset', !pos);
+  $('.track-pos', box).textContent = pos ? fmtPos(pos) : 'Set episode';
+  $('.track-main', box).title = pos ? `Season ${pos.season}, episode ${pos.episode}. Click to change` : 'Set the season and episode to continue from';
+  $('.track-next', box).hidden = !pos;
+}
+
+function openProgress(id, { next = false } = {}) {
+  const item = S.items.find((i) => i.id === id);
+  if (!item) return;
+  const old = posOf(item);
+  const p = old ? { ...old } : { season: 1, episode: 1 };
+  if (next) p.episode = Math.min(MAX_EPISODE, p.episode + 1);
+  const stepper = (key, label) => `
+    <div class="step" data-key="${key}">
+      <label for="p-${key}">${label}</label>
+      <div class="step-row">
+        <button type="button" class="step-btn" data-by="-1" aria-label="Previous ${key}">−</button>
+        <input id="p-${key}" class="step-inp" inputmode="numeric" autocomplete="off" maxlength="4">
+        <button type="button" class="step-btn" data-by="1" aria-label="Next ${key}">+</button>
+      </div>
+    </div>`;
+  const panel = el(`
+    <form class="confirm progress" role="dialog" aria-modal="true" aria-label="Continue from" novalidate>
+      <h2>Continue from</h2>
+      <p class="muted">${esc(item.title)}</p>
+      <div class="steps">${stepper('season', 'Season')}${stepper('episode', 'Episode')}</div>
+      <p class="step-hint" hidden></p>
+      <p class="step-change" aria-live="polite"></p>
+      <div class="btn-row end">
+        <button type="button" class="btn ghost no">Cancel</button>
+        <button type="submit" class="btn primary yes" data-autofocus>Confirm</button>
+      </div>
+    </form>`);
+  const yes = $('.yes', panel), hint = $('.step-hint', panel);
+  let seasons = new Map(), touched = false, saving = false;
+
+  // `typing`: the field being typed in, which is left as it is.
+  const paint = (typing = null) => {
+    for (const key of ['season', 'episode']) {
+      const step = $(`[data-key="${key}"]`, panel), inp = $('input', step);
+      if (inp !== typing) inp.value = p[key] || '';
+      $('[data-by="-1"]', step).disabled = p[key] <= 1;
+      $('[data-by="1"]', step).disabled = p[key] >= MAX_EPISODE;
+    }
+    const valid = p.season >= 1 && p.episode >= 1;
+    const changed = !old || old.season !== p.season || old.episode !== p.episode;
+    const total = seasons.get(p.season);
+    hint.hidden = !total;
+    hint.textContent = total ? `Season ${p.season} has ${plural(total, 'episode')}` : '';
+    hint.classList.toggle('over', p.episode > total);
+    $('.step-change', panel).innerHTML = !valid ? 'Enter a season and an episode'
+      : old && changed ? `${fmtPos(old)} <span class="dim">→</span> <b>${fmtPos(p)}</b>` : `<b>${fmtPos(p)}</b>`;
+    yes.disabled = saving || !valid || !changed;
+  };
+  const set = (key, value, typing) => {
+    touched = true;
+    p[key] = Math.max(0, Math.min(MAX_EPISODE, value));
+    // Another season starts from its first episode; coming back restores where you were.
+    if (key === 'season') p.episode = old?.season === p.season ? old.episode : 1;
+    paint(typing);
+  };
+  $$('.step', panel).forEach((step) => {
+    const { key } = step.dataset, inp = $('input', step);
+    $$('.step-btn', step).forEach((b) => (b.onclick = () => set(key, p[key] + Number(b.dataset.by))));
+    inp.addEventListener('focus', () => inp.select());
+    inp.addEventListener('input', () => {
+      inp.value = inp.value.replace(/\D/g, '');
+      set(key, Number(inp.value), inp);
+    });
+    inp.addEventListener('blur', () => paint());
+  });
+  paint();
+
+  const m = openModal(panel);
+  $('.no', panel).onclick = () => m.close();
+  panel.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (yes.disabled) return;
+    saving = true;
+    yes.disabled = true;
+    yes.classList.add('loading');
+    try {
+      upsertItem(await S.backend.update('items', id, { next_season: p.season, next_episode: p.episode }));
+      $$('.track').filter((t) => t.dataset.track === id).forEach(paintTrack);
+      m.close();
+      toast(`Continue from ${fmtPos(p)}`);
+    } catch (err) {
+      toast(err?.code === 'PGRST204' ? 'Your database needs an update first: run supabase/006_progress.sql' : errMsg(err), 'error');
+      saving = false;
+      yes.classList.remove('loading');
+      paint();
+    }
+  });
+
+  // TMDB knows how long each season is: past the last episode, +1 moves on to the next season.
+  const ref = tmdbRef(item);
+  if (ref?.type === 'tv' && hasTmdb()) {
+    fetchSeasons(ref.id).then((map) => {
+      if (!panel.isConnected || saving) return;
+      seasons = map;
+      if (next && !touched && old.episode === map.get(old.season) && map.has(old.season + 1)) {
+        p.season = old.season + 1;
+        p.episode = 1;
+      }
+      paint(panel.contains(document.activeElement) && document.activeElement.matches('input') ? document.activeElement : null);
+    }).catch(() => {});
+  }
+}
+
+/* =========================================================
    Cards grid (keyed, with smooth reordering)
    ========================================================= */
 const cardCache = new Map(); // id -> { el, sig }
 
 function cardSig(item) {
   const c = catById(item.category_id), s = statusById(item.status_id);
-  return JSON.stringify([item.title, imgSrc(item), c?.name, s?.name, s?.icon, s?.color, item.rating, item.favorite]);
+  return JSON.stringify([item.title, imgSrc(item), c?.name, s?.name, s?.icon, s?.color, item.rating, item.favorite, isTracked(item)]);
 }
 
 function buildCard(item) {
@@ -943,13 +1083,18 @@ function buildCard(item) {
   const img = $('img', card);
   img?.addEventListener('error', () => img.replaceWith(el(`<div class="ph">${esc(initial(item.title))}</div>`)), { once: true });
   card.addEventListener('click', () => openDetail(item.id, card));
-  return card;
+  if (!isTracked(item)) return card;
+  const cell = el('<div class="cell"></div>');
+  cell.append(card, trackBar(item.id));
+  return cell;
 }
 
 function updateGrid() {
   const grid = $('.grid');
   if (!grid) return;
   const list = visibleItems(S.tab);
+  // Only the Watching and Not fully watched tabs show the trackers under the cards.
+  grid.classList.toggle('tracks', TRACKED.includes(statusById(tabById(S.tab)?.ref)?.key));
 
   // Remember where cards were, so moved cards can glide to their new spot.
   const first = new Map();
@@ -965,6 +1110,8 @@ function updateGrid() {
       c = { el: fresh, sig };
       cardCache.set(item.id, c);
     }
+    const track = $('.track', c.el);
+    if (track) paintTrack(track);
     keep.add(item.id);
     if (grid.children[idx] !== c.el) grid.insertBefore(c.el, grid.children[idx] || null);
   });
@@ -1286,6 +1433,8 @@ function openDetail(id, origin) {
     </div>`);
   const watch = watchButton(item.title);
   if (watch) $('.detail-rating', panel).after(watch);
+  const track = isTracked(item) ? trackBar(item.id) : null;
+  if (track) $('.detail-rating', panel).after(track);
   const img = $('.detail-media img', panel);
   img?.addEventListener('error', () => img.replaceWith(el(`<div class="ph">${esc(initial(item.title))}</div>`)), { once: true });
   // While the poster is expanded, Escape or a click outside shrinks it back first.
@@ -1328,7 +1477,7 @@ function openDetail(id, origin) {
     fetchOverview(ref).then((text) => {
       if (!text || !panel.isConnected) return;
       const sec = el(`<section class="dsec d-desc"><h3>Description</h3><p class="prose">${esc(text)}</p></section>`);
-      (watch || $('.detail-rating', panel)).after(sec);
+      (watch || track || $('.detail-rating', panel)).after(sec);
       animate(sec, [{ opacity: 0, transform: 'translateY(6px)' }, { opacity: 1, transform: 'none' }], 320);
     }).catch(() => {});
   }

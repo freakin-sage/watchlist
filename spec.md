@@ -1,6 +1,6 @@
 # Watchlist: specification
 
-Describes the app as it is built (version 2.1). Update it when behaviour changes.
+Describes the app as it is built (version 2.3). Update it when behaviour changes.
 
 ## 1. Purpose
 
@@ -33,7 +33,7 @@ and find what to watch next. One list per account; no sharing or social features
 
 | Entity | Fields |
 |---|---|
-| Item | title (1–300 characters), description, poster (`image_url`) or own photo (`image_path`), category, status, rating, note, favorite, TMDB id and type, watch date, created and updated times |
+| Item | title (1–300 characters), description, poster (`image_url`) or own photo (`image_path`), category, status, rating, note, favorite, TMDB id and type, watch date, season and episode to continue from, created and updated times |
 | Category | name (1–40), position |
 | Status | name (1–40), icon, color, optional built-in key, position |
 | Settings | display name, accent color, sidebar tabs, hidden recommendations, watch button sites |
@@ -42,6 +42,8 @@ and find what to watch next. One list per account; no sharing or social features
 - The watch date is set when an item's status becomes Watched in the form, stays when it is edited, and is
   cleared by Unwatched. Databases without that column (`supabase/004_watched_at.sql` not run) keep
   working and use the updated time instead.
+- Databases without the season and episode columns (`supabase/006_progress.sql` not run) keep working, but
+  saving a position shows a message to run that file.
 - On first run the app creates the categories Movie, Serial and Anime, and the statuses Unwatched,
   Not fully watched, Watching and Watched.
 - Deleting a category leaves its items without one. Deleting a status moves its items to another
@@ -76,6 +78,14 @@ text, otherwise the TMDB synopsis), note, director or creator and up to 18 cast 
 **Watch button:** "Watch on (site)" opens that site's search for the title, without the year, in a new
 tab. It shows once a site is added in Settings. With several sites enabled, the first is the button and
 an arrow beside it lists them all.
+
+**Where to continue:** shows whose status is Watching or Not fully watched have a tracker with the season and
+episode to start from next time. It sits under the card in those two tabs, and inside the opened card.
+Movies don't have one (by TMDB type, otherwise by category name). Tapping it, or **+1** for the next
+episode, opens a window where the season and episode can be changed; nothing is saved until **Confirm**.
+With TMDB, the window shows how many episodes the season has, and +1 after the last one moves to the next
+season. The number is a hint, not a limit, because some shows are numbered differently elsewhere. The
+position is kept when the status changes.
 
 ### 5.4 Statistics
 

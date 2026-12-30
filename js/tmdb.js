@@ -143,6 +143,10 @@ export function tmdbGet(path, params = {}) {
   return getCache.get(k);
 }
 
+// Season number → how many episodes it has (specials left out).
+export const fetchSeasons = (id) => tmdbGet(`/tv/${id}`).then((d) =>
+  new Map((d.seasons || []).filter((s) => s.season_number > 0).map((s) => [s.season_number, s.episode_count])));
+
 // What a recommendation candidate is about and who made it, as ids. The latest ones are kept
 // on this device, so the page opens faster next time.
 const FEATURES_KEY = 'wl-rec-features-v1';

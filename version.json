@@ -1,6 +1,11 @@
 {
   "releases": [
     {
+      "version": "2.3",
+      "date": "2026-12-30",
+      "notes": ["Remember where you stopped: shows in Watching and Not fully watched have a season and episode counter under their card."]
+    },
+    {
       "version": "2.2",
       "date": "2026-12-30",
       "notes": ["Click \"Cast\" on a title's page to open its full cast on TMDB."]

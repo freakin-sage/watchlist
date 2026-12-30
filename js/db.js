@@ -119,6 +119,7 @@ function localBackend() {
     items: {
       description: null, image_url: null, image_path: null, category_id: null, status_id: null,
       rating: null, note: null, favorite: false, tmdb_id: null, tmdb_type: null, watched_at: null,
+      next_season: null, next_episode: null,
     },
     categories: { position: 0 },
     statuses: { icon: 'circle', color: 'muted', key: null, position: 0 },
