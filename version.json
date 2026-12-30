@@ -1,6 +1,11 @@
 {
   "releases": [
     {
+      "version": "2.2",
+      "date": "2026-12-30",
+      "notes": ["Click \"Cast\" on a title's page to open its full cast on TMDB."]
+    },
+    {
       "version": "2.1",
       "date": "2026-12-26",
       "notes": [

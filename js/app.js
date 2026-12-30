@@ -1195,15 +1195,15 @@ function starsInput(initialValue, onChange) {
    Detail view
    ========================================================= */
 // "Cast" section: a scrolling row of small person cards (director or creator first),
-// each opening that person's TMDB page.
-function castSection(people) {
+// each opening that person's TMDB page. The heading opens the title's full cast page.
+function castSection(people, ref) {
   const card = (p) => `
     <a class="person ${p.role === 'Director' || p.role === 'Creator' ? 'lead' : ''}" href="${esc(personUrl(p.id))}" target="_blank" rel="noopener noreferrer" title="${esc(p.name)} on TMDB">
       <span class="person-photo">${p.photo ? `<img src="${esc(posterUrl(p.photo, 'w185'))}" alt="" loading="lazy" decoding="async">` : `<span class="person-ini">${esc(p.name.split(/\s+/).map((w) => w[0]).slice(0, 2).join(''))}</span>`}</span>
       <span class="person-name">${esc(p.name)}</span>
       ${p.role ? `<span class="person-role">${esc(p.role)}</span>` : ''}
     </a>`;
-  const sec = el(`<section class="dsec d-cast"><h3>Cast</h3><div class="cast-row">${people.map(card).join('')}</div></section>`);
+  const sec = el(`<section class="dsec d-cast"><h3><a class="title-link" href="${esc(tmdbPageUrl(ref))}/cast" target="_blank" rel="noopener noreferrer" title="Open full cast on TMDB">Cast</a></h3><div class="cast-row">${people.map(card).join('')}</div></section>`);
   // A photo that fails to load falls back to the person's initials.
   $$('.person-photo img', sec).forEach((img) => img.addEventListener('error', () => {
     const name = img.closest('.person').querySelector('.person-name').textContent;
@@ -1310,7 +1310,7 @@ function openDetail(id, origin) {
   // Cast: shown right away when this device already has it, otherwise fetched and eased in.
   const placeCast = (people) => {
     if (!people?.length || !panel.isConnected || $('.d-cast', panel)) return null;
-    const sec = castSection(people);
+    const sec = castSection(people, ref);
     const note = $('.d-note', panel);
     if (note) note.before(sec); else $('.detail-foot', panel).before(sec);
     return sec;
